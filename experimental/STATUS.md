@@ -21,18 +21,16 @@ series; see its section below.
 | #28 | Setup Wizard unlocked-bootloader warning | `packages_apps_SetupWizard/0001` | Needs a Setup Wizard build and first-boot states with a green and non-green verified-boot property |
 | #23 partial / ENF-1 | Global opt-in native-debugging block | `frameworks_base/0005` + `packages_apps_Settings/0005` | Needs a framework build, a booted device and a same-UID ptrace test; per-app `GosPackageState`/SELinux policy is still absent |
 | HTS-1 / #33 partial | Hardened thread stacks: randomized guard gap, separate `pthread_internal_t` page, randomized stack top | `bionic/0001` | Part of the experimental series; needs a full bionic build, boot, thread-creation stress, app/ART compatibility and memory/performance checks |
-| OPS-1 | Metadata-scrubbing image share target | `experimental/app/LenosOpsec` | Needs an app build and a real share flow; verify metadata removal with an external parser |
-| OPS-2 | One-tap Offline radio tile | `experimental/app/LenosOpsec` | Needs a system app build and airplane-mode/Wi-Fi/Bluetooth behavior on `asteroids` |
-| OPS-3 | Clear clipboard on screen off | `frameworks_base/0004` + `packages_apps_Settings/0003` | Needs a framework build and a screen-off cycle with text, image and URI clips |
-| OPS-4 / #8 stage 2 | Per-app clipboard read control | `packages_apps_Settings/0004` | Needs a Settings build and an app-op read test; the UI is source-complete and uses the existing AppOps policy |
-| OPS-5 | Tracking-parameter scrubber for shared text | `experimental/app/LenosOpsec` | Needs an app build and a real text-share flow; verify the link set with a local parser and no network |
+| OPS-1 | Metadata-scrubbing image share target | Promoted to `app/LenosCleanShare` | Needs an app build and a real share flow; verify metadata removal with an external parser |
+| OPS-2 | One-tap Offline radio tile | Promoted to SystemUI in `frameworks_base/0034` | Needs a SystemUI build and airplane-mode/Wi-Fi/Bluetooth behavior on `asteroids` |
+| OPS-3 | Clear clipboard on screen off | Promoted to `frameworks_base/0033` + `packages_apps_Settings/0010` | Needs a framework build and a screen-off cycle with text, image and URI clips |
+| OPS-4 / #8 stage 2 | Per-app clipboard read control | Promoted to `packages_apps_Settings/0010` | Needs a Settings build and an app-op read test; the UI uses existing AppOps policy |
+| OPS-5 | Tracking-parameter scrubber for shared text | Promoted to `app/LenosCleanShare` | Needs an app build and a real text-share flow |
 
-Patch count: 11 (4 frameworks/base, 4 Settings, 1 SetupWizard, 1 Seedvault, 1 bionic) plus the
-`experimental/app/LenosOpsec` source tree. The promoted USB and cellular defaults are part of the
-stable `patches/` series and are tested in the main suite.
+Patch count: 8 (3 frameworks/base, 2 Settings, 1 SetupWizard, 1 Seedvault, 1 bionic).
+The promoted USB and cellular defaults are part of the stable `patches/` series.
 
-Static tests: 81 in `experimental/tests/` plus 16 build-gate tests in the main suite.
-Each test sandbox applies the stable base first, then the experimental series. The Settings
+Each experimental test sandbox applies the stable base first, then the experimental series. The Settings
 patches are tested both one at a time and in series order; the reset driver removes rename
 destinations and empty directories. The source-level review is in `docs/security-review.md`.
 
@@ -66,7 +64,7 @@ entry names the blocker rather than pretending the work is a small patch.
 
 ## What the OPSEC additions deliberately do not do
 
-* They do not upload anything. `LenosOpsec` has no `INTERNET` permission and no network code.
+* They do not upload anything. `LenosCleanShare` has no `INTERNET` permission and no network code.
 * They do not auto-enable themselves. OPS-3 is off by default; the Offline tile must be added by
   the user; the metadata scrubber only runs when the user shares an image with it. OPS-4 only
   changes the AppOps mode of user-installed apps the user selects; it does not list system apps or

@@ -1,0 +1,60 @@
+diff --git a/overlay/common/frameworks/base/core/res/res/values/config.xml b/overlay/common/frameworks/base/core/res/res/values/config.xml
+index b34eb8fdbabb8c482185fe4be3add784e6f9b056..b9be99ddc806c5942bbdeec174cd48a9f702fcf1 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/config.xml
+@@ -35,7 +35,6 @@
+          depend on the order of this list. -->
+     <string-array name="config_locationProviderPackageNames" translatable="false">
+         <!-- The Google provider -->
+-        <item>com.google.android.gms</item>
+         <!-- The standard AOSP fused location provider -->
+         <item>com.android.location.fused</item>
+     </string-array>
+diff --git a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_device.xml b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_device.xml
+index 37c5f13e501d9ca536051e850a20bceb5a7ea3d8..efec6b20af825d81574f4e5bf305ca267dbe998e 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_device.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_device.xml
+@@ -22,7 +22,6 @@
+             Takes precedence over the disallowed apps lists. -->
+     <string-array translatable="false" name="vendor_required_apps_managed_device">
+         <item>com.android.vending</item> <!--­ Google Play -->
+-        <item>com.google.android.gms</item> <!--­ Required by Play -->
+         <item>com.google.android.contacts</item> <!--­ Google Contacts­ -->
+         <item>com.android.contacts</item> <!-- AOSP Contacts -->
+         <item>com.google.android.googlequicksearchbox</item> <!--­ Google Launcher -->
+diff --git a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_profile.xml b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_profile.xml
+index a27d4bfd6c9b9b73760b4efd658f8dcbd50d9e5b..98a7990c2df13cc9c762885a2657c4645f8ea59b 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_profile.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_profile.xml
+@@ -22,7 +22,6 @@
+             Takes precedence over the disallowed apps lists. -->
+     <string-array translatable="false" name="vendor_required_apps_managed_profile">
+         <item>com.android.vending</item> <!-- Google Play -->
+-        <item>com.google.android.gms</item> <!-- Required by Play -->
+         <item>com.google.android.contacts</item> <!-- Google Contacts -->
+         <item>com.android.contacts</item> <!-- AOSP Contacts -->
+     </string-array>
+diff --git a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_user.xml b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_user.xml
+index 0099c83bb5a9375ac8debb23af8e09ae39720fc9..3cd88fc8e648e7f89d4b40fb3f1c5ada4d2a33a9 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_user.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/vendor_required_apps_managed_user.xml
+@@ -22,7 +22,6 @@
+             Takes precedence over the disallowed apps lists. -->
+     <string-array translatable="false" name="vendor_required_apps_managed_user">
+         <item>com.android.vending</item> <!--­ Google Play -->
+-        <item>com.google.android.gms</item> <!--­ Required by Play -->
+         <item>com.google.android.contacts</item> <!--­ Google Contacts­ -->
+         <item>com.android.contacts</item> <!-- AOSP Contacts -->
+         <item>com.google.android.googlequicksearchbox</item> <!--­ Google Launcher -->
+diff --git a/overlay/no-rro/packages/apps/Settings/res/values/lineage_config.xml b/overlay/no-rro/packages/apps/Settings/res/values/lineage_config.xml
+index e9eb887a9db97ce63a84f5c10a02be02c6aecb94..5fbe2c9c631c5de8785f378f531c262b33687e5e 100644
+--- a/overlay/no-rro/packages/apps/Settings/res/values/lineage_config.xml
++++ b/overlay/no-rro/packages/apps/Settings/res/values/lineage_config.xml
+@@ -8,7 +8,6 @@
+ 
+     <string-array name="config_ignored_backup_transports" translatable="false">
+         <item>com.android.localtransport/.LocalTransport</item>
+-        <item>com.google.android.gms/.backup.migrate.service.D2dTransport</item>
+     </string-array>
+ 
+ </resources>

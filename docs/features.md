@@ -20,8 +20,8 @@ defaults in `packages_modules_Wifi/0001` (see Network).
 |---|---|---|
 | `private_dns_mode` | `hostname` | strict DNS-over-TLS |
 | `private_dns_specifier` | `dns.quad9.net` | Quad9 DoT |
-| `NTP_SERVER` | `pool.ntp.org` | no Google time service (framework fallback lives in `rro/LenosFrameworksOverlay`) |
-| `captive_portal_mode` | `1` | prompt — never silently logged-in to portals |
+| `NTP_SERVER` | `pool.ntp.org` | endpoint offered if the owner opts into Internet time; disabled by default |
+| `captive_portal_mode` | `0` | no Internet or captive portal probes on fresh installs; enable from Settings → lenOS → Privacy |
 
 Other first-boot hardening from the same overlay: Bluetooth off, no Wi-Fi
 wakeup scanning, no "open networks available" notifications, location off,
@@ -45,6 +45,15 @@ their content until the user explicitly allows it.
 
 ## Users and profiles
 
+**Settings → lenOS → Privacy → Network and users** creates separate full
+secondary users for Personal, Google Apps, or Browsing. Each user gets a
+Network-denied default for new apps and blocks clipboard copying to and from
+any related profiles. The owner chooses when to switch.
+Existing users retain their permission choices and can change their own
+new-install default. A secondary user with a screen lock can use **End
+this user session** to authenticate, return to Owner, and request that
+Android stop the user without delayed credential-storage locking.
+
 | Feature | Where | Notes |
 |---|---|---|
 | Up to 32 users/profiles | `device_nothing_asteroids/0007` | GrapheneOS parity: `config_multiuserMaximumUsers` raised 4 → 32 in the vendor overlay (the framework raw default is 1; the overlay is what ships). Each profile is its own encryption domain, so more profiles support stronger per-identity separation; the limit is a ceiling, not a default |
@@ -52,13 +61,16 @@ their content until the user explicitly allows it.
 
 ## Network
 
+See [System connections](system-connections.md) for the known OS endpoints
+and their controls.
+
 | Feature | Where | Notes |
 |---|---|---|
 | Network (INTERNET) permission | `frameworks_base/0025` + `packages_modules_Connectivity/0002` + `packages_modules_Permission/0002` (GrapheneOS port) | `android.permission.INTERNET` becomes a real runtime permission (GrapheneOS "special runtime permissions"), presented as the "Network" group in app info with an on/off toggle and granted automatically on install — an app *update* never re-grants a revoked one. Revoking gives the app no network: sockets are blocked at the kernel level (netd per-UID BPF map, AOSP machinery already shipped and unconditional on Android 17) *and* the app is put into "internet compat" mode — the OS pretends there is no network (32 `ConnectivityManager` APIs answer none/empty, NSD gets a stubbed connector, `DownloadManager` returns nothing) while the app's own INTERNET self-checks are spoofed as granted, so legacy apps degrade to "offline" instead of crashing. System apps never get compat mode (GrapheneOS behavior: real enforcement only). Auto-revoke/hibernation never touches this permission |
 | Wi-Fi MAC randomization (per connection) | `packages_modules_Wifi/0001` (GrapheneOS port) | new networks default to `RANDOMIZATION_ALWAYS` (per-connection, non-persistent MACs); a per-network strategy the user picks explicitly still wins |
 | Strict Private DNS (DoT, Quad9) | first-boot default | breaks networks that block DoT or need captive-portal DNS; user-changeable |
-| NTP without Google | first-boot default + frameworks RRO | `pool.ntp.org` is a central pool; SNTP is unauthenticated either way |
-| Connectivity checks without Google | `rro/LenosNetworkStackOverlay` | `cp.cloudflare.com/generate_204`; the check still uses a third party (Cloudflare), it is just not Google (see limits) |
+| Opt-in Internet time | `frameworks_base/0032` + `packages_apps_Settings/0009` | Android SNTP requests and periodic polling are off by default, including on upgrade until enabled. The device-wide switch, endpoint, and cached-sample status are in Network and users. SNTP is unauthenticated; cellular-provided time is a separate signal |
+| Opt-in connectivity checks | `rro/LenosNetworkStackOverlay` + `packages_apps_Settings/0007` | Fresh installs skip the probes; existing choices are preserved. If enabled, the default target is `cp.cloudflare.com/generate_204`. Reconnect for the change to take effect |
 | DHCP hostname blocked by default | `packages_modules_Wifi/0001` (GrapheneOS port) | new networks never send the hostname (XML tag renamed `SendDhcpHostname` → `SendDhcpHostname2`, so values written by stock Android are ignored after upgrade); per-network opt-in in the Wi-Fi network details — no global override |
 | DHCP lease not reused under per-connection MAC randomization | `packages_modules_NetworkStack/0001` (GrapheneOS port) | when a network uses per-connection randomized MACs (the default), the DHCP client starts from DISCOVER instead of renewing the lease it cached for that network, so the DHCP server cannot link two connections as the same device (GrapheneOS `62d70edb46`, still shipped on their branch 17). The check asks Wi-Fi for the connected network's randomization mode and conservatively avoids reuse if that lookup fails; the other randomization modes keep the upstream fast-renewal path |
 | VPN lockdown DNS leak fixed | `system_netd/0001` (GrapheneOS port) | the system resolver no longer marks every query as VPN-protected; with all VPNs down under "Block connections without VPN", DNS falls into the blocked path instead of the default network's resolvers (GrapheneOS `82da9204`) |
@@ -73,6 +85,16 @@ their content until the user explicitly allows it.
 | SUPL / PSDS network assistance off | `frameworks_base/0021` + `packages_apps_Settings/0001` (GrapheneOS port) | SUPL (A-GNSS) and PSDS (predicted satellite data) default to **off**, so the device does not send its IP address and cell-derived location to an assistance server. Settings → Location → Network assistance offers "Off"/"Standard server" for each. The old device-level `gps.supl_host` blanking (`device/0003`) was removed so "Standard server" actually works; GrapheneOS's own proxies are not offered (no proxy infrastructure) |
 | Modem/radio logging and snapshot props off | `config/lenos.mk` | `persist.vendor.radio.*` logging off, small radio log buffer, `persist.traced.enable=0` |
 | Cellular null-cipher protection and notifications | `frameworks_opt_telephony/0002` | **on by default where the radio HAL supports it.** Android's "Require encryption" preference defaults to **on** (`PREF_NULL_CIPHER_AND_INTEGRITY_ENABLED=false`), so null cipher/integrity connections are disallowed, and "Cellular security notifications" defaults to **on** for both null-cipher and cellular-identifier disclosures. The requests are only sent when the network HAL advertises 2.1 (null cipher/integrity) or 2.2 (cipher/integrity and identifier-disclosure notifications); on older or unimplemented modems the code marks the feature unsupported, disables the notifier and leaves AOSP's Settings controls hidden instead of crashing. The carrier must still permit encrypted service, and emergency calls remain exempt as required by Android |
+
+**Google-app direct Internet warning.** `packages_modules_Connectivity/0003`
+posts a local notification in the affected Android user when an enabled Google
+app (the `com.google.*` or `com.chrome.*` namespaces, Play Store, or Chrome)
+has a direct Internet route available. A VPN in a different user, or a VPN that
+excludes the app, does not count. A secure full-route VPN or VPN lockdown for
+that UID clears the warning. Orbot in VPN mode can satisfy the same route
+check; Tor Browser does not tunnel other apps. The warning opens Android’s VPN
+settings. It does not inspect packets, detect Google sites in a browser, or
+block traffic. Google apps are not bundled.
 
 ## Lock, data and recovery
 
@@ -99,7 +121,7 @@ their content until the user explicitly allows it.
 | PendingIntent immutability warp | `frameworks_base/0011` | GrapheneOS port: once the S+ compat change is enforced, an app that omitted `FLAG_IMMUTABLE`/`FLAG_MUTABLE` no longer crashes with `IllegalArgumentException` — the framework logs and forces `FLAG_IMMUTABLE`; every creation path (`getActivity`, `getActivities`, `getBroadcast`, `getService`/foreground service) honours the returned flags. Passing both flags still throws |
 | Clock-drift warning at 250 ms | `frameworks_base/0010` | GrapheneOS value: the time detector logs a warning when something other than itself moves the system clock by more than 250 ms (AOSP 2 s) |
 | Delayed Allow buttons | `packages_modules_Permission/0001` + `frameworks_base/0014` | GrapheneOS port: the Allow button in runtime permission dialogs (all six allow variants) and in the USB-debugging authorization prompt only becomes clickable one second after the dialog appears, so accidental taps cannot confirm a grant instantly; Deny/Cancel stay immediate |
-| Secure paste (stage 1) | `frameworks_base/0015` + `packages_apps_Settings/0001` | GrapheneOS clipboard read gate: with "Secure paste" enabled in More security & privacy, third-party apps may only read clipboard items they copied themselves; the default IME and system apps keep access, and denied readers get the mime types without the clip label so paste affordances survive. Off by default (GrapheneOS default); enabling it without per-app exceptions and the SystemUI paste toolbar intentionally stops cross-app paste. Stage 1 uses the global `ALLOW_CLIPBOARD_READ_BY_DEFAULT` default only; the experimental OPS-4 screen adds a per-app `OP_READ_CLIPBOARD` opt-out for user-installed apps, but the SystemUI paste-grant toolbar is still not ported |
+| Secure paste and clipboard controls | `frameworks_base/0015`, `frameworks_base/0033` + `packages_apps_Settings/0010` | The existing Secure Paste gate blocks third-party reads of other apps’ clips when enabled. The per-app `OP_READ_CLIPBOARD` control can block individual apps but cannot override the global block. Optional screen-off clearing affects only opted-in users’ local system clipboards. The SystemUI paste-grant toolbar is not ported |
 | Cross-profile shared clipboard | `frameworks_base/0016` + `packages_apps_Settings/0001` | GrapheneOS setting `cross_profile_clipboard_access` (per user; literal key): follow defaults / import-only / export-only / disallow. Gates clipboard propagation between related profiles and cross-profile drag-and-drop. Default follows stock Android, so the control is opt-in |
 | No implicit location grant to browsers | `frameworks_base/0019` (GrapheneOS port) | the first-boot default-grant pass no longer gives the browser role holder (or the `CATEGORY_APP_BROWSER` system handler) foreground location; a browser must ask the user like any other app. Matches GrapheneOS, whose `DefaultPermissionGrantPolicy` has no browser block |
 | Package updates preserve the disabled state | `frameworks_base/0022` (GrapheneOS port) | an app the user disabled (or a system app disabled by default) stays disabled after an update: the three implicit re-enable paths in `InstallPackageHelper` are gone (system packages, the installing user, and other users). The `setApplicationEnabledSettingPersistent` session API remains for installers, and `grapheneos.package_update_preserves_package_enabled_setting` is advertised like GrapheneOS (commit `bff727d`). Apps can still be enabled explicitly by the user |
@@ -135,6 +157,18 @@ their content until the user explicitly allows it.
 | Screenshot metadata | `frameworks_base/0013` + `packages_apps_Settings/0001` | SystemUI screenshot exports carry no timestamp, timezone or build-string EXIF metadata by default (GrapheneOS's `ExtSettings.SCREENSHOT_TIMESTAMP_EXIF` gate, default off; LineageOS's `TAG_SOFTWARE = "Android " + Build.DISPLAY` line removed to match GrapheneOS/AOSP). Per-user toggle: Settings → Security & privacy → More security & privacy → "Save screenshot timestamp to EXIF" |
 | User-installed apps can be disabled | `packages_apps_Settings/0002` (GrapheneOS port) | the app info screen offers "Disable" for user-installed apps, not only system apps: the app is completely prevented from running while keeping its data (strictly stronger than Force stop, which lets anything restart the app), and "Enable" brings it back. The uninstall/archive rules still apply (device-policy blocks, device provisioning package, uninstall already queued) and enabling still requires authentication. Framework support already exists (no patch): `PackageManagerService.setEnabledSettings` accepts `DISABLED_USER` for any package and Settings holds `CHANGE_COMPONENT_ENABLED_STATE`. Reaches users through the default SPA app-info screen; the legacy screen is unchanged, matching GrapheneOS |
 
+## Offline Quick Settings tile
+
+As Owner, add **Offline** from the Quick Settings editor. The tile uses the
+standard airplane-mode checks and requests Wi-Fi and Bluetooth off. It shows
+active once Android reports airplane mode on and Wi-Fi and Bluetooth off.
+Tapping an active tile exits airplane mode using Android's normal behavior.
+The tile reports software state; it does not verify RF silence or control NFC.
+
+Image and link cleaning ship in the default `LenosCleanShare` app. Its share
+targets make a local copy, leave the original intact, and declare no network
+or privileged permissions. Clipboard controls are also in the default series.
+
 ## Experimental series (opt-in, not 1.0)
 
 Source-complete work that still needs a build and device validation lives under
@@ -162,19 +196,7 @@ batches implement:
   `PROT_NONE` gap and a dedicated `pthread_internal_t` page. It is part of the
   experimental series (`LENOS_EXPERIMENTAL=1`); the stable/default build keeps
   the stock mapping. It is not `hardened_malloc`, MTE/BTI, exec spawning or a
-  sandbox;
-* **OPS-1** — a metadata-scrubbing image share target that re-encodes the
-  image and shares only a randomized, metadata-free copy;
-* **OPS-2** — an Offline Quick Settings tile that turns off Wi-Fi and
-  Bluetooth before enabling airplane mode;
-* **OPS-3** — an opt-in, per-user screen-off clipboard wipe;
-* **OPS-4 / #8 stage 2** — a Settings screen that sets the existing
-  `OP_READ_CLIPBOARD` AppOp per user-installed app, without a new framework
-  patch, permission or app-op. It composes with the global Secure Paste
-  default and excludes system apps, enabled keyboards and disabled packages;
-* **OPS-5** — a `text/plain` share target that strips known tracking
-  parameters from links, preserving functional query parameters and
-  fragments, without opening or resolving the links.
+  sandbox.
 
 The experimental [`experimental/docs/opsec.md`](../experimental/docs/opsec.md)
 documents the OPSEC threat model and limits. `experimental/STATUS.md` lists
@@ -199,10 +221,10 @@ LineageOS Updater app is not installed in this product.
 * **The modem/baseband is untouched.** Proprietary firmware still runs and can
   still leak. Nothing in this build changes that; airplane mode is the only
   real radio kill.
-* **Connectivity checks still contact a third party.** Cloudflare replaces
-  Google; the traffic metadata still goes somewhere central. `captive_portal_mode=1`
-  only controls portal auto-login. Self-hosting the endpoint is possible later
-  via the same RRO.
+* **Opting in to connectivity checks contacts Cloudflare.** Fresh installs
+  skip the checks. Existing installs retain their prior setting; change it in
+  the lenOS panel and reconnect. Automatic portal discovery can be unavailable
+  with checks off.
 * **Strict DoT (Quad9) is a central service** and breaks on networks that
   block DoT. Users can switch to opportunistic/off in Settings.
 * **No network assistance by default means slower GPS first fixes** (minutes

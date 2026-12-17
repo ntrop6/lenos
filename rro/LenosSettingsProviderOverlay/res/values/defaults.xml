@@ -36,8 +36,8 @@
     <string name="def_lenos_private_dns_specifier" translatable="false">dns.quad9.net</string>
     <!-- NTP: community pool instead of the Google time service. -->
     <string name="def_lenos_ntp_server" translatable="false">pool.ntp.org</string>
-    <!-- Captive portal: prompt (0 = ignore, 1 = prompt, 2 = avoid). -->
-    <integer name="def_lenos_captive_portal_mode">1</integer>
+    <!-- Fresh installs skip Internet probes unless the user opts in. -->
+    <integer name="def_lenos_captive_portal_mode">0</integer>
 
     <!-- Lock and data protection ====================================== -->
     <!-- The auto-reboot-to-BFU timer is owned by init (see

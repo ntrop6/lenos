@@ -1,0 +1,3 @@
+0001-gmscompat-add-shims-and-stubs.patch
+0002-gmscompat-add-stub-for-BluetoothDevice.getBondState.patch
+0003-gmscompat-add-stubs-for-BluetoothLeBroadcast-methods.patch

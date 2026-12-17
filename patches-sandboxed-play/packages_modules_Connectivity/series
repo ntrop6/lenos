@@ -1,0 +1,4 @@
+0001-gmscompat-Add-ConnectivityManager-hook-for-baseline-.patch
+0002-gmscompat-add-stubs-for-NearbyManager-API.patch
+0003-gmscompat-add-stub-for-NetworkStatsManager.queryDeta.patch
+0004-gmscompat-add-stub-for-NsdManager.registerService.patch

@@ -21,10 +21,10 @@
 # (`hardwire` is kept as an alias of `apply` for the older scripts/manuals)
 #
 # Experimental mode: set LENOS_EXPERIMENTAL=1. The driver then applies
-# patches-experimental/ after the stable series, installs experimental/app/,
+# patches-experimental/ after the stable series,
 # and exports the same flag to the build so config/lenos.mk inherits the
 # experimental product fragment. Default is 0; no experimental source is
-# patched into the tree and LenosOpsec is not built.
+# patched into the tree.
 set -euo pipefail
 umask 077
 
@@ -72,6 +72,7 @@ usage() {
   cat <<EOF
 lenOS $LENOS_VERSION  (asteroids / Nothing Phone 3a)
 
+  $0 setup          numbered setup: choose a profile, check, prepare, or build
   $0 doctor         build host / keys / wizard / avbroot / patchkit
   $0 apply          reset-hardening, install vendor/lenos, apply the patch series
   $0 build          apply + 8–17h  mka  --rootless --hardening full
@@ -91,8 +92,7 @@ Root (opt-in): LENOS_ROOT=bakasu|kernelsu. Build first, then root-prepare,
   Root mode never changes the product or includes a manager APK in the system
   image. It re-signs init_boot and every OS AVB partition with your keys.
 Experimental build: LENOS_EXPERIMENTAL=1 $0 apply|build
-  (patches-experimental + experimental/app/LenosOpsec + HTS-1 bionic
-   hardened thread stacks; never device-validated)
+  (patches-experimental + HTS-1 bionic hardened thread stacks; never device-validated)
 
 Never: repo sync, git apply, flash, lock, firmware --re-sign.
 EOF
@@ -261,8 +261,6 @@ cmd_doctor() {
   if experimental_enabled; then
     [[ -d "$VENDOR/patches-experimental" ]] \
       || die "experimental patch series missing: $VENDOR/patches-experimental"
-    [[ -d "$VENDOR/experimental/app/LenosOpsec" ]] \
-      || die "experimental app source missing: $VENDOR/experimental/app/LenosOpsec"
     info "mode:    experimental (LENOS_EXPERIMENTAL=1)"
     info "stacks:  hardened thread stacks (HTS-1, experimental)"
   else
@@ -338,7 +336,7 @@ require_pristine() {
   fi
 }
 
-# Build inputs only (config/ and rro/, plus experimental/app/ when enabled).
+# Build inputs only (config/, rro/, app/).
 # The patchkit, tests and docs stay in $VENDOR outside the tree; nothing else
 # is compiled.
 install_vendor_lenos() {
@@ -349,17 +347,9 @@ install_vendor_lenos() {
   info "install vendor/lenos build inputs -> $SRC/vendor/lenos"
   rm -rf "$SRC/vendor/lenos"
   mkdir -p "$SRC/vendor/lenos"
-  for part in config rro; do
+  for part in config rro app; do
     cp -a "$VENDOR/$part" "$SRC/vendor/lenos/"
   done
-  if experimental_enabled; then
-    [[ -d "$VENDOR/experimental/app" ]] \
-      || die "experimental app tree missing: $VENDOR/experimental/app"
-    info "install experimental app inputs -> $SRC/vendor/lenos/app"
-    mkdir -p "$SRC/vendor/lenos/app"
-    cp -a "$VENDOR/experimental/app/." "$SRC/vendor/lenos/app/"
-    need_file "$SRC/vendor/lenos/app/LenosOpsec/Android.bp"
-  fi
   need_file "$SRC/vendor/lenos/config/lenos.mk"
 }
 
@@ -372,7 +362,7 @@ cmd_apply() {
   if experimental_enabled; then experimental=1; fi
   export LENOS_EXPERIMENTAL="$experimental"
   if [[ "$experimental" -eq 1 ]]; then
-    info "build mode: EXPERIMENTAL (patches-experimental + LenosOpsec; not device-validated)"
+    info "build mode: EXPERIMENTAL (patches-experimental; not device-validated)"
   else
     info "build mode: stable 1.0 (experimental series disabled)"
   fi
@@ -627,13 +617,14 @@ cmd_apply() {
   grep -q 'DISALLOW_INSTALL_UNKNOWN_SOURCES' \
     "$SRC/packages/apps/Settings/src/com/android/settings/users/UserAppsInstallSettings.java" \
     || die "per-user app install policy missing"
+  need_file "$SRC/vendor/lenos/app/LenosCleanShare/Android.bp"
+  grep -q 'CLIPBOARD_CLEAR_ON_SCREEN_OFF' \
+    "$SRC/frameworks/base/core/java/android/provider/Settings.java" \
+    || die "screen-off clipboard setting missing"
 
   if [[ "$experimental" -eq 1 ]]; then
     # Independent experimental markers. These are source-level assertions, not
     # proof that the features build or behave correctly.
-    grep -q 'CLIPBOARD_CLEAR_ON_SCREEN_OFF' \
-      "$SRC/frameworks/base/core/java/android/provider/Settings.java" \
-      || die "experimental screen-off clipboard setting missing"
     grep -q 'NativeDebuggingBlock.apply' \
       "$SRC/frameworks/base/core/java/android/app/ActivityThread.java" \
       || die "experimental native-debugging hook missing"
@@ -649,9 +640,6 @@ cmd_apply() {
     grep -q 'app.grapheneos' \
       "$SRC/packages/apps/Seedvault/app/src/main/java/com/stevesoltys/seedvault/App.kt" \
       || die "experimental Seedvault prefix missing"
-    need_file "$SRC/vendor/lenos/app/LenosOpsec/Android.bp"
-    grep -q 'LenosOpsec' "$SRC/vendor/lenos/config/lenos-experimental.mk" \
-      || die "experimental product fragment does not include LenosOpsec"
     grep -q 'ro.lenos.experimental=1' "$SRC/vendor/lenos/config/lenos-experimental.mk" \
       || die "experimental product marker missing"
     grep -q '__allocate_hardened_thread_mapping' \
@@ -663,8 +651,6 @@ cmd_apply() {
     info "hardened thread stacks ENABLED (HTS-1; experimental, still needs a build and boot test)"
     info "experimental markers OK - build is experimental, not device-validated"
   else
-    [[ ! -e "$SRC/vendor/lenos/app/LenosOpsec" ]] \
-      || die "experimental app present in a stable build tree"
     if grep -q 'lenos_crash_logs' \
         "$SRC/packages/apps/Settings/res/xml/my_device_info.xml" 2>/dev/null; then
       die "experimental Settings changes present in a stable build tree"
@@ -1101,10 +1087,13 @@ main() {
   if ((cli_root_set)); then
     LENOS_ROOT="$cli_root"
   fi
-  resolve_root_mode
   set -- "${args[@]}"
   cmd="${1:-}"
   shift || true
+  if [[ "$cmd" == setup || ( -z "$cmd" && -t 0 && -t 1 ) ]]; then
+    LENOS_SETUP_VENDOR="$VENDOR" exec bash "$SELF_DIR/tools/build-setup.sh" "$@"
+  fi
+  resolve_root_mode
   case "$cmd" in
     doctor)      cmd_doctor "$@";;
     apply)       cmd_apply "$@";;

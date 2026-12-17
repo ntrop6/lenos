@@ -1,0 +1,337 @@
+diff --git a/res/values/strings_lenos.xml b/res/values/strings_lenos.xml
+index 4eba47143cb500ea6ec93e1715b1f6485944d70d..a5bfdba0b36011ce63f05f7d96d53a2b21216e67 100644
+--- a/res/values/strings_lenos.xml
++++ b/res/values/strings_lenos.xml
+@@ -4,6 +4,21 @@
+   SPDX-License-Identifier: Apache-2.0
+ -->
+ <resources>
++    <string name="lenos_monet_style_title">Palette style</string>
++    <string name="lenos_monet_style_default">Theme default</string>
++    <string name="lenos_monet_style_failed">Could not change the palette style.</string>
++    <string name="lenos_monet_seed_title">Custom accent color</string>
++    <string name="lenos_monet_seed_prompt">Enter a six-digit hex color, such as #2FA37C. Leave it empty to return to the theme’s accent.</string>
++    <string name="lenos_monet_seed_default">Use the theme’s accent</string>
++    <string name="lenos_monet_seed_invalid">Enter a six-digit hex color, such as #2FA37C.</string>
++    <string name="lenos_monet_seed_failed">Could not change the accent color.</string>
++    <string name="lenos_monet_tonal_spot">Tonal Spot</string>
++    <string name="lenos_monet_vibrant">Vibrant</string>
++    <string name="lenos_monet_expressive">Expressive</string>
++    <string name="lenos_monet_spritz">Spritz</string>
++    <string name="lenos_monet_rainbow">Rainbow</string>
++    <string name="lenos_monet_fruit_salad">Fruit Salad</string>
++    <string name="lenos_monet_monochromatic">Monochromatic</string>
+     <string name="lenos_settings_title">lenOS</string>
+     <string name="lenos_settings_summary">Personalization and security, all on-device</string>
+ 
+diff --git a/res/xml/lenos_settings.xml b/res/xml/lenos_settings.xml
+index 38ae2645c8b1fb63def1c8b118a07eaaf2d6fde7..9599451107c7c4f32c158a7dd4803b4556df6496 100644
+--- a/res/xml/lenos_settings.xml
++++ b/res/xml/lenos_settings.xml
+@@ -21,6 +21,19 @@
+             android:persistent="false"
+             android:iconSpaceReserved="false" />
+ 
++        <ListPreference
++            android:key="lenos_monet_style"
++            android:title="@string/lenos_monet_style_title"
++            android:persistent="false"
++            android:iconSpaceReserved="false" />
++
++        <EditTextPreference
++            android:key="lenos_monet_seed"
++            android:title="@string/lenos_monet_seed_title"
++            android:dialogMessage="@string/lenos_monet_seed_prompt"
++            android:persistent="false"
++            android:iconSpaceReserved="false" />
++
+         <ListPreference
+             android:key="lenos_qs_columns"
+             android:title="@string/lenos_qs_columns_title"
+diff --git a/src/com/android/settings/lenos/LenosMonetStyle.java b/src/com/android/settings/lenos/LenosMonetStyle.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e10a5ef9eaf163c35d3ccd1ecd7646a6e1d3d683
+--- /dev/null
++++ b/src/com/android/settings/lenos/LenosMonetStyle.java
+@@ -0,0 +1,41 @@
++/*
++ * Copyright (C) 2025-2026 AxionOS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.lenos;
++
++import androidx.annotation.StringRes;
++
++import com.android.settings.R;
++
++/**
++ * Java adaptation of AxThemePicker's ThemeStyle at
++ * 2f79e3bd69cf5f03fc336b9fbb1db3675295b0e8.
++ */
++enum LenosMonetStyle {
++    TONAL_SPOT(R.string.lenos_monet_tonal_spot),
++    VIBRANT(R.string.lenos_monet_vibrant),
++    EXPRESSIVE(R.string.lenos_monet_expressive),
++    SPRITZ(R.string.lenos_monet_spritz),
++    RAINBOW(R.string.lenos_monet_rainbow),
++    FRUIT_SALAD(R.string.lenos_monet_fruit_salad),
++    MONOCHROMATIC(R.string.lenos_monet_monochromatic);
++
++    @StringRes final int label;
++
++    LenosMonetStyle(@StringRes int label) {
++        this.label = label;
++    }
++}
+diff --git a/src/com/android/settings/lenos/LenosSettingsFragment.java b/src/com/android/settings/lenos/LenosSettingsFragment.java
+index c3e5cafde2ca42028f37e716b401aa3624d1a539..d1a1287c63713cf0b90eee47dfca7d8d2ebd0f67 100644
+--- a/src/com/android/settings/lenos/LenosSettingsFragment.java
++++ b/src/com/android/settings/lenos/LenosSettingsFragment.java
+@@ -20,6 +20,7 @@ import android.provider.Settings;
+ import android.text.TextUtils;
+ import android.widget.Toast;
+ 
++import androidx.preference.EditTextPreference;
+ import androidx.preference.ListPreference;
+ import androidx.preference.Preference;
+ import androidx.preference.SwitchPreferenceCompat;
+@@ -29,6 +30,7 @@ import com.android.settings.SettingsPreferenceFragment;
+ import com.android.settings.core.SubSettingLauncher;
+ import com.android.settingslib.core.instrumentation.Instrumentable;
+ 
++import org.json.JSONException;
+ import org.json.JSONObject;
+ 
+ import java.util.ArrayList;
+@@ -50,6 +52,9 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+             "org.lineageos.lineageparts.STATUS_BAR_SETTINGS";
+ 
+     private static final String KEY_THEME = "lenos_theme";
++    private static final String KEY_MONET_STYLE = "lenos_monet_style";
++    private static final String KEY_MONET_SEED = "lenos_monet_seed";
++    private static final String DEFAULT_MONET_STYLE = "default";
+     private static final String KEY_QS_COLUMNS = "lenos_qs_columns";
+     private static final String KEY_QS_ROWS = "lenos_qs_rows";
+     private static final String KEY_NOTIFY_CORNERS = "lenos_notify_corners";
+@@ -183,6 +188,8 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+         super.onCreatePreferences(savedInstanceState, rootKey);
+ 
+         configureThemePreference();
++        configureMonetStylePreference();
++        configureMonetSeedPreference();
+         configureQuickSettingsPreferences();
+         configureNotificationPreferences();
+         configureClockPreference();
+@@ -199,6 +206,8 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+             getActivity().setTitle(R.string.lenos_settings_title);
+         }
+         refreshThemePreference();
++        refreshMonetStylePreference();
++        refreshMonetSeedPreference();
+         refreshQuickSettingsPreferences();
+         refreshNotificationPreferences();
+         refreshClockPreference();
+@@ -221,6 +230,8 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+             if (!applyTheme(String.valueOf(newValue))) {
+                 return false;
+             }
++            refreshMonetStylePreference();
++            refreshMonetSeedPreference();
+             updateListSummary((ListPreference) p);
+             return true;
+         });
+@@ -235,6 +246,146 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+         updateListSummary(preference);
+     }
+ 
++    private void configureMonetStylePreference() {
++        ListPreference preference = findPreference(KEY_MONET_STYLE);
++        LenosMonetStyle[] styles = LenosMonetStyle.values();
++        CharSequence[] entries = new CharSequence[styles.length + 1];
++        CharSequence[] values = new CharSequence[entries.length];
++        entries[0] = getText(R.string.lenos_monet_style_default);
++        values[0] = DEFAULT_MONET_STYLE;
++        for (int i = 0; i < styles.length; i++) {
++            entries[i + 1] = getText(styles[i].label);
++            values[i + 1] = styles[i].name();
++        }
++        preference.setEntries(entries);
++        preference.setEntryValues(values);
++        preference.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
++        preference.setOnPreferenceChangeListener((p, value) ->
++                setMonetStyle(String.valueOf(value)));
++    }
++
++    private void refreshMonetStylePreference() {
++        ListPreference preference = findPreference(KEY_MONET_STYLE);
++        String selection = DEFAULT_MONET_STYLE;
++        try {
++            String current = readMonetSettings().optString(CATEGORY_THEME_STYLE);
++            String owned = prefs().getString(PREF_OWNED_STYLE, null);
++            int pack = indexOf(THEME_VALUES, currentThemeValue()) - 1;
++            if (current.equals(owned) && (pack < 0 || !THEME_STYLES[pack].equals(current))
++                    && preference.findIndexOfValue(current) >= 0) {
++                selection = current;
++            }
++        } catch (JSONException ignored) {
++            // Leave a malformed setting alone.
++        }
++        preference.setValue(selection);
++    }
++
++    private boolean setMonetStyle(String value) {
++        try {
++            JSONObject settings = readMonetSettings();
++            boolean useDefault = DEFAULT_MONET_STYLE.equals(value);
++            int pack = indexOf(THEME_VALUES, currentThemeValue()) - 1;
++            SharedPreferences.Editor editor = prefs().edit();
++            if (useDefault && pack < 0) {
++                restoreMonetValue(settings, CATEGORY_THEME_STYLE,
++                        PREF_OWNED_STYLE, PREF_BACKUP_STYLE);
++                editor.remove(PREF_OWNED_STYLE).remove(PREF_BACKUP_STYLE);
++            } else {
++                String style = useDefault
++                        ? THEME_STYLES[pack] : LenosMonetStyle.valueOf(value).name();
++                backupMonetValue(settings, CATEGORY_THEME_STYLE,
++                        PREF_OWNED_STYLE, PREF_BACKUP_STYLE);
++                settings.put(CATEGORY_THEME_STYLE, style);
++                editor.putString(PREF_OWNED_STYLE, style);
++            }
++            if (Settings.Secure.putString(getContentResolver(), THEME_OVERLAY_SETTING,
++                    settings.toString())) {
++                editor.apply();
++                return true;
++            }
++        } catch (JSONException | IllegalArgumentException ignored) {
++            // Invalid JSON or an unrecognized style.
++        }
++        toast(R.string.lenos_monet_style_failed);
++        return false;
++    }
++
++    private JSONObject readMonetSettings() throws JSONException {
++        String current = Settings.Secure.getString(getContentResolver(), THEME_OVERLAY_SETTING);
++        return current == null || current.isEmpty() ? new JSONObject() : new JSONObject(current);
++    }
++
++    private void configureMonetSeedPreference() {
++        EditTextPreference preference = findPreference(KEY_MONET_SEED);
++        preference.setSummaryProvider(unused -> TextUtils.isEmpty(preference.getText())
++                ? getText(R.string.lenos_monet_seed_default) : preference.getText());
++        preference.setOnPreferenceChangeListener((p, value) -> {
++            // Store the normalized value ourselves so the EditTextPreference doesn't replace it
++            // with the raw input after the listener returns.
++            if (setCustomMonetSeed(String.valueOf(value))) refreshMonetSeedPreference();
++            return false;
++        });
++    }
++
++    private void refreshMonetSeedPreference() {
++        EditTextPreference preference = findPreference(KEY_MONET_SEED);
++        String selection = "";
++        try {
++            String current = readMonetSettings().optString(CATEGORY_SYSTEM_PALETTE);
++            int pack = indexOf(THEME_VALUES, currentThemeValue()) - 1;
++            if (current.matches("[0-9a-fA-F]{6}")
++                    && current.equals(prefs().getString(PREF_OWNED_PALETTE, null))
++                    && (pack < 0 || !THEME_SEEDS[pack].equalsIgnoreCase(current))) {
++                selection = "#" + current;
++            }
++        } catch (JSONException ignored) {
++            // Leave a malformed setting alone.
++        }
++        preference.setText(selection);
++    }
++
++    private boolean setCustomMonetSeed(String raw) {
++        String seed = raw.trim();
++        if (!seed.isEmpty() && !seed.matches("#?[0-9a-fA-F]{6}")) {
++            toast(R.string.lenos_monet_seed_invalid);
++            return false;
++        }
++        if (seed.startsWith("#")) seed = seed.substring(1);
++        try {
++            final JSONObject settings = readMonetSettings();
++            final int pack = indexOf(THEME_VALUES, currentThemeValue()) - 1;
++            final SharedPreferences.Editor editor = prefs().edit();
++            if (seed.isEmpty() && pack < 0) {
++                restoreMonetValue(settings, CATEGORY_SYSTEM_PALETTE,
++                        PREF_OWNED_PALETTE, PREF_BACKUP_PALETTE);
++                restoreMonetValue(settings, CATEGORY_COLOR_SOURCE,
++                        PREF_OWNED_SOURCE, PREF_BACKUP_SOURCE);
++                editor.remove(PREF_OWNED_PALETTE).remove(PREF_BACKUP_PALETTE)
++                        .remove(PREF_OWNED_SOURCE).remove(PREF_BACKUP_SOURCE);
++            } else {
++                if (seed.isEmpty()) seed = THEME_SEEDS[pack];
++                backupMonetValue(settings, CATEGORY_SYSTEM_PALETTE,
++                        PREF_OWNED_PALETTE, PREF_BACKUP_PALETTE);
++                backupMonetValue(settings, CATEGORY_COLOR_SOURCE,
++                        PREF_OWNED_SOURCE, PREF_BACKUP_SOURCE);
++                settings.put(CATEGORY_SYSTEM_PALETTE, seed);
++                settings.put(CATEGORY_COLOR_SOURCE, COLOR_SOURCE_PRESET);
++                editor.putString(PREF_OWNED_PALETTE, seed)
++                        .putString(PREF_OWNED_SOURCE, COLOR_SOURCE_PRESET);
++            }
++            if (Settings.Secure.putString(getContentResolver(), THEME_OVERLAY_SETTING,
++                    settings.toString())) {
++                editor.apply();
++                return true;
++            }
++        } catch (JSONException ignored) {
++            // Leave a malformed setting alone.
++        }
++        toast(R.string.lenos_monet_seed_failed);
++        return false;
++    }
++
+     private String currentThemeValue() {
+         String pkg = currentThemePackage();
+         if (pkg == null) {
+@@ -348,8 +499,10 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+             object.put(CATEGORY_SYSTEM_PALETTE, THEME_SEEDS[pack]);
+             object.put(CATEGORY_THEME_STYLE, THEME_STYLES[pack]);
+             object.put(CATEGORY_COLOR_SOURCE, COLOR_SOURCE_PRESET);
+-            Settings.Secure.putString(getContentResolver(),
+-                    THEME_OVERLAY_SETTING, object.toString());
++            if (!Settings.Secure.putString(getContentResolver(),
++                    THEME_OVERLAY_SETTING, object.toString())) {
++                return false;
++            }
+             prefs.edit()
+                     .putString(PREF_OWNED_PALETTE, THEME_SEEDS[pack])
+                     .putString(PREF_OWNED_STYLE, THEME_STYLES[pack])
+@@ -370,7 +523,8 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+     private boolean restoreMonetSeed() {
+         try {
+             SharedPreferences prefs = prefs();
+-            if (!prefs.getBoolean(PREF_BACKUP_PRESENT, false)) {
++            if (!prefs.getBoolean(PREF_BACKUP_PRESENT, false) && !prefs.contains(PREF_OWNED_STYLE)
++                    && !prefs.contains(PREF_OWNED_PALETTE)) {
+                 return true;
+             }
+             String current = Settings.Secure.getString(getContentResolver(),
+@@ -383,8 +537,10 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+                     PREF_OWNED_STYLE, PREF_BACKUP_STYLE);
+             restoreMonetValue(object, CATEGORY_COLOR_SOURCE,
+                     PREF_OWNED_SOURCE, PREF_BACKUP_SOURCE);
+-            Settings.Secure.putString(getContentResolver(),
+-                    THEME_OVERLAY_SETTING, object.toString());
++            if (!Settings.Secure.putString(getContentResolver(),
++                    THEME_OVERLAY_SETTING, object.toString())) {
++                return false;
++            }
+             prefs.edit()
+                     .remove(PREF_OWNED_PALETTE)
+                     .remove(PREF_OWNED_STYLE)

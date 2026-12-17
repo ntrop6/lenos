@@ -39,9 +39,8 @@ are:
 |---|---|
 | `packages_apps_Settings/0001-crash-log-viewer.patch` | GrapheneOS's crash-reporting stack is a 17-file system-server service with a different UI and upload flow. This is a smaller, local-only DropBox reader with explicit sharing. |
 | `packages_apps_SetupWizard/0001-bootloader-unlocked-warning.patch` | GrapheneOS's SetupWizard fork has no bootloader/unlocked warning; the feature was specified for lenOS and implemented against the LineageOS 24.0 Kotlin wizard. |
-| `experimental/app/LenosOpsec` (source tree, installed only with `LENOS_EXPERIMENTAL=1`) | Original lenOS OPSEC tools: a metadata-scrubbing image share target, an Offline Quick Settings tile, and a tracking-parameter scrubber for shared text. |
-| `frameworks_base/0004-clipboard-clear-on-screen-off.patch` + `packages_apps_Settings/0003-clipboard-privacy.patch` | Original lenOS OPSEC control. AOSP has a DeviceConfig auto-clear timer, not a screen-off wipe and not a user-facing setting. |
-| `packages_apps_Settings/0004-clipboard-app-access.patch` | Original lenOS Settings UI over AOSP's existing `OP_READ_CLIPBOARD` AppOp. It does not port GrapheneOS's `GosPackageState` per-app state or its denial notification/toolbar path. |
+| Stable `app/LenosCleanShare` and `frameworks_base/0034` | Original lenOS image and link share tools and built-in Offline Quick Settings tile. |
+| Stable `frameworks_base/0033` + `packages_apps_Settings/0010` | Original lenOS opt-in screen-off clipboard clear and Settings UI over AOSP's existing `OP_READ_CLIPBOARD` AppOp. |
 | `frameworks_base/0005-native-debugging-block.patch` + `packages_apps_Settings/0005-native-debugging-block.patch` | Original lenOS global approximation of GrapheneOS's native-debugging control. It uses `prctl(PR_SET_DUMPABLE, 0)` for newly bound user app processes; the GOS per-app `GosPackageState`, SELinux package domains, denial notification and per-app UI are not ported. |
 
 ## Deliberate deviations
@@ -149,17 +148,12 @@ are:
 * Original lenOS work. Re-encoding is chosen over metadata parsing because it removes unknown
   metadata fields as well as EXIF/XMP/GPS, at the cost of recompression. The output is a new random
   file; the source is never modified. Animated GIF is rejected rather than silently flattened.
-* The app has no `INTERNET` permission and no network code. It is platform-signed only because
-  the same package also contains the privileged Offline tile; the scrubber itself uses no
-  privileged API.
+* Clean Share has no `INTERNET` permission or network code and uses only public APIs.
 
 ### OPS-2 — Offline tile
 
-* Original lenOS work. Airplane mode is the authoritative switch; Wi-Fi and Bluetooth are turned
-  off first. It does not toggle NFC and does not claim to power down the baseband. The
-  platform-signed service uses `NETWORK_SETTINGS`, `WRITE_SECURE_SETTINGS` and
-  `BLUETOOTH_PRIVILEGED`; the fallback path writes the airplane setting and sends the protected
-  broadcast rather than crashing.
+* Original lenOS work. The built-in SystemUI tile reuses the stock airplane-mode emergency
+  callback and satellite checks, then requests Wi-Fi and Bluetooth off through Android's APIs.
 
 ### OPS-3 — screen-off clipboard wipe
 

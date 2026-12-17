@@ -1,0 +1,12 @@
+diff --git a/private/property_contexts b/private/property_contexts
+index 0ad65fc76479beed438446178a02d77b12c59ca0..82955e95c082607496abf366e17aa9c5c34abcd5 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -1149,6 +1149,7 @@ ro.build.version.min_supported_target_sdk u:object_r:build_prop:s0 exact int
+ ro.build.version.preview_sdk              u:object_r:build_prop:s0 exact int
+ ro.build.version.preview_sdk_fingerprint  u:object_r:build_prop:s0 exact string
+ ro.build.version.release                  u:object_r:build_prop:s0 exact string
++ro.lenos.sandboxed_play                   u:object_r:build_prop:s0 exact bool
+ ro.build.version.release_or_codename      u:object_r:build_prop:s0 exact string
+ ro.build.version.sdk                      u:object_r:build_prop:s0 exact int
+ ro.build.version.security_patch           u:object_r:build_prop:s0 exact string

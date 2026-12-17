@@ -1,0 +1,292 @@
+diff --git a/service/ServiceConnectivityResources/res/values/strings_lenos.xml b/service/ServiceConnectivityResources/res/values/strings_lenos.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8913973bff214dbec750fcfa51a755f4cda0ea3
+--- /dev/null
++++ b/service/ServiceConnectivityResources/res/values/strings_lenos.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="lenos_google_route_warning_title">Google apps can connect outside a VPN</string>
++    <string name="lenos_google_route_warning_text">One or more Google apps in this user can access the internet directly. To prevent direct access, use a VPN that covers these apps and enable Block connections without VPN.</string>
++</resources>
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+index 7682d5082635aeaa6f36c555c51f0ab2c17932c6..8083f002c62d9bf786badd664107a90921d2ff12 100644
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -416,6 +416,7 @@ import com.android.server.connectivity.FullScore;
+ import com.android.server.connectivity.IProxyTracker;
+ import com.android.server.connectivity.IntegerRangeUtils;
+ import com.android.server.connectivity.InterfaceTracker;
++import com.android.server.connectivity.GoogleAppNetworkWarning;
+ import com.android.server.connectivity.InvalidTagException;
+ import com.android.server.connectivity.KeepaliveResourceUtil;
+ import com.android.server.connectivity.KeepaliveTracker;
+@@ -1471,6 +1472,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     private final AutomaticOnOffKeepaliveTracker mKeepaliveTracker;
+     private final QosCallbackTracker mQosCallbackTracker;
+     private final NetworkNotificationManager mNotifier;
++    private final GoogleAppNetworkWarning mGoogleAppNetworkWarning;
+     private final LingerMonitor mLingerMonitor;
+     private final AppOptInDefaultNetworkController mAppOptInDefaultNetworkController;
+     private final SatelliteCoarseUsageMetricsCollector mSatelliteCoarseUsageMetricsCollector;
+@@ -2636,6 +2638,8 @@ public class ConnectivityService extends IConnectivityManager.Stub
+                         mHandlerThread);
+         mHandlerThread.start();
+         mHandler = new InternalHandler(mHandlerThread.getLooper());
++        mGoogleAppNetworkWarning = new GoogleAppNetworkWarning(mContext, mHandler,
++                this::hasDirectInternetForGoogleAppWarning);
+         mTrackerHandler = new NetworkStateTrackerHandler(mHandlerThread.getLooper());
+         mConnectivityDiagnosticsHandler =
+                 new ConnectivityDiagnosticsHandler(mHandlerThread.getLooper());
+@@ -3176,6 +3180,37 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         return mLastDisallowedUidsDenylist.contains(uid);
+     }
+ 
++    private boolean hasDirectInternetForGoogleAppWarning(int uid) {
++        final NetworkAgentInfo direct = getDefaultNetworkForUid(uid);
++        if (direct == null || direct.isVPN()
++                || !direct.networkCapabilities.hasCapability(NET_CAPABILITY_INTERNET)
++                || !hasInternetPermission(uid)) {
++            return false;
++        }
++        // VPN lockdown rejects physical-network access for these UIDs, even while the VPN
++        // reconnects. Don't suppress a warning for temporary restrictions such as Data Saver:
++        // the app may be able to use the route as soon as it moves to the foreground.
++        for (UidRange range : mVpnBlockedUidRanges) {
++            if (range.contains(uid)) return false;
++        }
++        final NetworkAgentInfo vpn = getVpnForUid(uid);
++        if (vpn == null || vpn.networkAgentConfig.allowBypass) return true;
++        // Without lockdown only a secure, full-route VPN counts. A route exclusion can fall
++        // through to the physical network. Android can also explicitly make a family unreachable.
++        boolean hasIpv4Default = false;
++        boolean hasIpv6Default = false;
++        for (RouteInfo route : vpn.linkProperties.getRoutes()) {
++            if (route.getType() == RouteInfo.RTN_THROW) return true;
++            if (route.getDestination().getPrefixLength() != 0) continue;
++            if (route.getDestination().getAddress() instanceof Inet4Address) {
++                hasIpv4Default = true;
++            } else {
++                hasIpv6Default = true;
++            }
++        }
++        return !hasIpv4Default || !hasIpv6Default;
++    }
++
+     private void maybeLogBlockedNetworkInfo(NetworkInfo ni, int uid) {
+         if (ni == null || !LOGD_BLOCKED_NETWORKINFO) {
+             return;
+@@ -4990,6 +5025,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+             throw new SecurityException("Calling Uid is not system uid.");
+         }
+         systemReadyInternal();
++        mHandler.post(mGoogleAppNetworkWarning::start);
+     }
+ 
+     /**
+@@ -8804,6 +8840,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         });
+ 
+         mVpnBlockedUidRanges = newVpnBlockedUidRanges;
++        mGoogleAppNetworkWarning.scheduleRefresh();
+     }
+ 
+     @Override
+@@ -12319,6 +12356,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+ 
+         if (prevNc != null && (!prevNc.equalsUids(newNc) || !prevNc.equalsTransportTypes(newNc))) {
+             updateDisallowedUidsForNetwork(nai);
++            if (nai.isVPN()) mGoogleAppNetworkWarning.scheduleRefresh();
+         }
+         maybeUpdateVpnUids(nai, prevNc, newNc);
+         updateAllowedUids(nai, prevNc, newNc);
+@@ -12800,6 +12838,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         // TODO: eliminate this defensive copy after confirming that updateLinkProperties does not
+         // modify its oldLp parameter.
+         updateLinkProperties(nai, newLp, new LinkProperties(nai.linkProperties));
++        if (nai.isVPN()) mGoogleAppNetworkWarning.scheduleRefresh();
+     }
+ 
+     private void sendPendingIntentForRequest(NetworkRequestInfo nri, NetworkAgentInfo networkAgent,
+@@ -13526,6 +13565,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         applyNetworkReassignment(changes, start);
+         final long applied = SystemClock.elapsedRealtime();
+         issueNetworkNeeds();
++        mGoogleAppNetworkWarning.scheduleRefresh();
+         final long end = SystemClock.elapsedRealtime();
+         if (VDBG || DDBG) {
+             log(String.format("Rematched networks [computed %dms] [applied %dms] [issued %d]",
+diff --git a/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java b/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d5f948a13ec08966fc01ae04626723ed6d75cfe
+--- /dev/null
++++ b/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java
+@@ -0,0 +1,167 @@
++/*
++ * SPDX-FileCopyrightText: 2026 lenOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.server.connectivity;
++
++import android.app.Notification;
++import android.app.NotificationManager;
++import android.app.PendingIntent;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.content.pm.ApplicationInfo;
++import android.os.Handler;
++import android.os.UserHandle;
++import android.os.UserManager;
++import android.provider.Settings;
++import android.util.ArraySet;
++
++import com.android.connectivity.resources.R;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.IntPredicate;
++
++/** Warns about direct Internet access by Google apps, without observing their traffic. */
++public final class GoogleAppNetworkWarning {
++    private static final String NOTIFICATION_TAG = "lenos_google_app_network";
++    private static final int NOTIFICATION_ID = 1;
++
++    private final Context mContext;
++    private final Handler mHandler;
++    private final IntPredicate mHasDirectInternet;
++    private final ConnectivityResources mResources;
++    private final ArraySet<UserHandle> mWarnedUsers = new ArraySet<>();
++    private final Runnable mRefresh = this::refresh;
++    private List<GoogleApp> mApps;
++    private boolean mStarted;
++    private boolean mRefreshScheduled;
++
++    public GoogleAppNetworkWarning(Context context, Handler handler,
++            IntPredicate hasDirectInternet) {
++        mContext = context;
++        mHandler = handler;
++        mHasDirectInternet = hasDirectInternet;
++        mResources = new ConnectivityResources(context);
++    }
++
++    // This class's state is confined to the ConnectivityService handler.
++    public void start() {
++        if (mStarted) return;
++        final Context allUsers = mContext.createContextAsUser(UserHandle.ALL, 0);
++        final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                if (intent.getData() != null
++                        && isGoogleApp(intent.getData().getSchemeSpecificPart())) {
++                    invalidateApps();
++                }
++            }
++        };
++        final IntentFilter packages = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
++        packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
++        packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
++        packages.addAction(Intent.ACTION_PACKAGE_REPLACED);
++        packages.addDataScheme("package");
++        allUsers.registerReceiver(packageReceiver, packages, null, mHandler,
++                Context.RECEIVER_NOT_EXPORTED);
++
++        final IntentFilter users = new IntentFilter("android.intent.action.USER_STARTED");
++        users.addAction("android.intent.action.USER_STOPPED");
++        users.addAction(Intent.ACTION_USER_REMOVED);
++        users.addAction(Intent.ACTION_USER_UNLOCKED);
++        allUsers.registerReceiver(new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                invalidateApps();
++            }
++        }, users, null, mHandler, Context.RECEIVER_NOT_EXPORTED);
++
++        mContext.getPackageManager().addOnPermissionsChangeListener(uid ->
++                mHandler.post(this::scheduleRefresh));
++        mStarted = true;
++        scheduleRefresh();
++    }
++
++    public void scheduleRefresh() {
++        if (!mStarted || mRefreshScheduled) return;
++        mRefreshScheduled = true;
++        mHandler.post(mRefresh);
++    }
++
++    private void invalidateApps() {
++        mApps = null;
++        scheduleRefresh();
++    }
++
++    // Package names are an advisory classification, never an authorization check.
++    static boolean isGoogleApp(String name) {
++        return name != null && (name.startsWith("com.google.")
++                || name.startsWith("com.chrome.")
++                || name.equals("com.android.vending")
++                || name.equals("com.android.chrome"));
++    }
++
++    private List<GoogleApp> findApps() {
++        final UserManager users = mContext.getSystemService(UserManager.class);
++        final List<GoogleApp> apps = new ArrayList<>();
++        for (UserHandle user : users.getUserHandles(true /* excludeDying */)) {
++            if (!users.isUserRunning(user)) continue;
++            final Context userContext = mContext.createContextAsUser(user, 0);
++            for (ApplicationInfo app : userContext.getPackageManager().getInstalledApplications(0)) {
++                if (app.enabled && isGoogleApp(app.packageName)) {
++                    apps.add(new GoogleApp(user, app.uid));
++                }
++            }
++        }
++        return apps;
++    }
++
++    private void refresh() {
++        mRefreshScheduled = false;
++        if (mApps == null) mApps = findApps();
++        final ArraySet<UserHandle> exposedUsers = new ArraySet<>();
++        for (GoogleApp app : mApps) {
++            if (!exposedUsers.contains(app.user) && mHasDirectInternet.test(app.uid)) {
++                exposedUsers.add(app.user);
++            }
++        }
++
++        for (UserHandle user : exposedUsers) {
++            if (!mWarnedUsers.contains(user)) showWarning(user);
++        }
++        for (UserHandle user : mWarnedUsers) {
++            if (!exposedUsers.contains(user)) {
++                mContext.createContextAsUser(user, 0).getSystemService(NotificationManager.class)
++                        .cancel(NOTIFICATION_TAG, NOTIFICATION_ID);
++            }
++        }
++        mWarnedUsers.clear();
++        mWarnedUsers.addAll(exposedUsers);
++    }
++
++    private void showWarning(UserHandle user) {
++        final Context context = mContext.createContextAsUser(user, 0);
++        final PendingIntent vpnSettings = PendingIntent.getActivity(
++                context, 0, new Intent(Settings.ACTION_VPN_SETTINGS),
++                PendingIntent.FLAG_IMMUTABLE);
++        final String text = mResources.get().getString(R.string.lenos_google_route_warning_text);
++        final Notification notification = new Notification.Builder(context,
++                NetworkNotificationManager.NOTIFICATION_CHANNEL_NETWORK_ALERTS)
++                .setSmallIcon(android.R.drawable.stat_sys_warning)
++                .setContentTitle(mResources.get().getString(R.string.lenos_google_route_warning_title))
++                .setContentText(text)
++                .setStyle(new Notification.BigTextStyle().bigText(text))
++                .setContentIntent(vpnSettings)
++                .setVisibility(Notification.VISIBILITY_SECRET)
++                .setOnlyAlertOnce(true)
++                .setShowWhen(false)
++                .build();
++        context.getSystemService(NotificationManager.class)
++                .notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification);
++    }
++
++    private record GoogleApp(UserHandle user, int uid) {}
++}

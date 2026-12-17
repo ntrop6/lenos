@@ -105,6 +105,12 @@ class TestPatchResourceReferences(unittest.TestCase):
                 if not project_dir.is_dir():
                     raise unittest.SkipTest(f"workspace project missing: {project}")
                 definitions = tree_definitions(project_dir)
+                if project == "packages/apps/Settings":
+                    # Settings links SettingsLib; its Private DNS strings are shared with
+                    # the main network screen and are defined in that resource library.
+                    definitions |= tree_definitions(
+                        WORKSPACE / "frameworks/base/packages/SettingsLib"
+                    )
                 patches = sorted(patch_dir.glob("*.patch"))
                 for patch in patches:
                     definitions |= patch_definitions(patch)

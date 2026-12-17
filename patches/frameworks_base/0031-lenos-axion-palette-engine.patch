@@ -1,0 +1,95 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+index ea7a1925d5efbce0894d77a9795e7cd6021fa254..b30038ca31bc4bd27b213c257842af7a45edbf7b 100644
+--- a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
++++ b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayController.java
+@@ -67,6 +67,9 @@ import android.util.SparseIntArray;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.VisibleForTesting;
+ 
++import com.android.internal.graphics.ColorUtils;
++import com.android.internal.graphics.cam.Cam;
++import com.android.internal.graphics.cam.CamUtils;
+ import com.android.systemui.CoreStartable;
+ import com.android.systemui.Dumpable;
+ import com.android.systemui.broadcast.BroadcastDispatcher;
+@@ -160,6 +163,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+     protected int mMainWallpaperColor = Color.TRANSPARENT;
+     // UI contrast as reported by UiModeManager
+     private double mContrast = 0.0;
++    private float mAxionChromaBoost;
+     // Theme variant: Vibrant, Tonal, Expressive, etc
+     @VisibleForTesting
+     @ThemeStyle.Type
+@@ -709,8 +713,15 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+     }
+ 
+     private void createOverlays(int color) {
+-        mDarkColorScheme = new ColorScheme(color, true /* isDark */, mThemeStyle, mContrast);
+-        mLightColorScheme = new ColorScheme(color, false /* isDark */, mThemeStyle, mContrast);
++        // AxionOS/android_frameworks_base@53bfd1366a: fidelity, contrast and chroma.
++        // Treat absent or malformed AxThemePicker keys as Android's normal color pipeline.
++        final JSONObject settings = readAxionColorSettings();
++        final int style = settings.optBoolean("_fidelity_enabled", false)
++                ? ThemeStyle.CONTENT : mThemeStyle;
++        final double contrast = boundedAxionValue(settings, "_contrast_level", mContrast, -1, 1);
++        mAxionChromaBoost = (float) boundedAxionValue(settings, "_chroma_boost", 0, -100, 100);
++        mDarkColorScheme = new ColorScheme(color, true /* isDark */, style, contrast);
++        mLightColorScheme = new ColorScheme(color, false /* isDark */, style, contrast);
+         mColorScheme = isNightMode() ? mDarkColorScheme : mLightColorScheme;
+ 
+         mAccentOverlay = newFabricatedOverlay("accent");
+@@ -728,24 +739,52 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
+         assignColorsToOverlay(mDynamicOverlay, DynamicColors.getCustomColorsMapped());
+     }
+ 
++    private JSONObject readAxionColorSettings() {
++        final String value = mSecureSettings.getStringForUser(
++                Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, mUserTracker.getUserId());
++        if (!TextUtils.isEmpty(value)) {
++            try {
++                return new JSONObject(value);
++            } catch (JSONException ignored) {
++                // A malformed picker setting must not prevent SystemUI from applying a theme.
++            }
++        }
++        return new JSONObject();
++    }
++
++    private static double boundedAxionValue(JSONObject settings, String key, double fallback,
++            double min, double max) {
++        final double value = settings.optDouble(key, fallback);
++        return Double.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
++    }
++
+     private void assignColorsToOverlay(FabricatedOverlay overlay,
+             List<Pair<String, DynamicColor>> colors) {
+         colors.forEach(p -> {
+             String prefix = "android:color/system_" + p.first;
+ 
+             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
+-                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), null);
++                    boostAxionChroma(p.second.getArgb(mLightColorScheme.getMaterialScheme())), null);
+             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
+-                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), null);
++                    boostAxionChroma(p.second.getArgb(mDarkColorScheme.getMaterialScheme())), null);
+         });
+     }
+ 
++    private int boostAxionChroma(int color) {
++        if (mAxionChromaBoost == 0) return color;
++        final Cam cam = Cam.fromInt(color);
++        final float chroma = Math.min(cam.getChroma() * (1f + mAxionChromaBoost / 100f), 150f);
++        final int boosted = ColorUtils.CAMToColor(cam.getHue(), chroma, CamUtils.lstarFromInt(color));
++        return ColorUtils.setAlphaComponent(boosted, Color.alpha(color));
++    }
++
+     /**
+      * Checks if the color scheme in mColorScheme matches the current system palettes.
+      *
+      * @param managedProfiles List of managed profiles for this user.
+      */
+     private boolean colorSchemeIsApplied(Set<UserHandle> managedProfiles) {
++        if (mAxionChromaBoost != 0) return false;
+         final ArraySet<UserHandle> allProfiles = new ArraySet<>(managedProfiles);
+         allProfiles.add(UserHandle.SYSTEM);
+         for (UserHandle userHandle : allProfiles) {

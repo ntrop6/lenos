@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest>
+  <remote name="lenos-grapheneos" fetch="https://github.com/GrapheneOS/" />
+  <project path="packages/apps/GmsCompat" name="platform_packages_apps_GmsCompat" remote="lenos-grapheneos" revision="dfa825dc74281ff8d6db90731f8facb44b3238c9" />
+  <project path="packages/apps/AppCompatConfig" name="platform_packages_apps_AppCompatConfig" remote="lenos-grapheneos" revision="e8b6d90a9fbbe5a5fa7ac64964255c8d64f76eed" />
+  <project path="packages/apps/LogViewer" name="platform_packages_apps_LogViewer" remote="lenos-grapheneos" revision="75333e999c96d79c5b679660cd7547628d95af4d" />
+  <project path="external/GmsCompatConfig" name="platform_external_GmsCompatConfig" remote="lenos-grapheneos" revision="fc0f96a916f59759c645f219b4f867b9c5e91fed" clone-depth="1" />
+  <project path="external/AppCompatConfig" name="platform_external_AppCompatConfig" remote="lenos-grapheneos" revision="8798038537b1951d626e8ce8204269c3abacf376" />
+</manifest>

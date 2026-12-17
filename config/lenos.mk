@@ -8,6 +8,8 @@
 # through PRODUCT_BUILD_PROP_OVERRIDES (BuildFingerprint=Nothing/...). A custom
 # AVB key and an unlocked bootloader still break Play Integrity/attestation.
 
+PRODUCT_PACKAGES += LenosCleanShare
+
 # Local-only personalization: the merged lenOS panel in Settings plus three
 # mutable SystemUI theme packs, their framework palettes, Quick Settings grid
 # choices, notification styling and clock-size overlays. The overlays are
@@ -33,10 +35,18 @@ PRODUCT_PACKAGES += \
     LenosClockXLarge
 
 # Experimental features are opt-in at build time. The driver only applies the
-# patches-experimental/ series and installs experimental/app/ when
+# patches-experimental/ series when
 # LENOS_EXPERIMENTAL=1; a normal 1.0 build never inherits this fragment.
 ifneq ($(filter 1 true yes,$(LENOS_EXPERIMENTAL)),)
 $(call inherit-product, vendor/lenos/config/lenos-experimental.mk)
+endif
+
+ifneq ($(filter 1 true yes,$(LENOS_SANDBOXED_PLAY)),)
+ifneq ($(filter 1 true yes,$(LENOS_EXPERIMENTAL)),)
+$(error Sandbox Play and the experimental patch series are not integrated together)
+endif
+PRODUCT_PACKAGES += GmsCompat AppCompatConfig LogViewer
+PRODUCT_PRODUCT_PROPERTIES += ro.lenos.sandboxed_play=true
 endif
 
 # Privacy overlays (enabled at boot, no user interaction required):

@@ -1241,9 +1241,8 @@ Implementations that are source-complete but have not been built or
 device-validated are kept out of the default 1.0 build. They live under
 `patches-experimental/` and `experimental/`, but remain a second series applied
 **after** the stable 1.0 series. `tools/lenos-patch.py --experimental` selects
-them; the build driver does so only when `LENOS_EXPERIMENTAL=1`, and installs
-`experimental/app/LenosOpsec` only in that mode. The default build never applies
-or compiles them. See `docs/experimental.md`.
+them; the build driver does so only when `LENOS_EXPERIMENTAL=1`. See
+`docs/experimental.md`.
 
 Current experimental batches:
 
@@ -1284,22 +1283,13 @@ Current experimental batches:
 * **#27 — Seedvault prefix.** `packages_apps_Seedvault/0001` ports the
   GrapheneOS internal `app.grapheneos` prefix and prebuilt chunker while
   keeping `com.stevesoltys.seedvault`; backup migration is unverified.
-* **OPS-1/OPS-2/OPS-3 — original lenOS OPSEC tools.**
-  `experimental/app/LenosOpsec` builds a metadata-scrubbing share target and
-  Offline radio tile; `frameworks_base/0004` + `packages_apps_Settings/0003`
-  add the opt-in screen-off clipboard wipe. These are not GrapheneOS ports;
-  the threat model and limits are in `experimental/docs/opsec.md`.
-* **OPS-4 / #8 stage 2 — per-app clipboard access.**
-  `packages_apps_Settings/0004` exposes the existing AOSP
-  `OP_READ_CLIPBOARD` AppOp for user-installed apps. No framework patch, new
-  permission or new AppOp; the global Secure Paste setting still wins.
-* **OPS-5 — tracking-parameter scrubber.**
-  `experimental/app/LenosOpsec` adds a `text/plain` share target that removes
-  known tracking fields from links while preserving functional query
-  parameters and fragments. It never opens, resolves or uploads the links.
 
-The experimental series carries 11 patches, 81 source-level tests in
-`experimental/tests/` (each sandbox rebuilds the stable base first), 16 build-gate
+The original lenOS share targets, Offline tile, and clipboard controls have
+been promoted to Stable. Their behavior and limits are in
+`experimental/docs/opsec.md`.
+
+The experimental series carries eight patches, source-level tests in
+`experimental/tests/` (each sandbox rebuilds the stable base first), build-gate
 tests in the main suite, provenance and a post-build verification checklist. The
 remaining workstreams (full per-app #23, #30/#31 scopes/2FA, the rest of #33,
 #34–#35 runtime/SELinux/browser) are listed with their concrete blockers in

@@ -14,7 +14,7 @@ and no silent weakening of verified boot, encryption, SELinux or emergency calli
 software version, thumbnail images, XMP history and original file names. Android's share sheet
 hands the receiving app the original bytes unless the sending app sanitizes first.
 
-**Implementation.** `LenosOpsec` registers a share target for `image/*` and `image/*` with
+**Implementation.** Stable `LenosCleanShare` registers a share target for `image/*` with
 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`. It decodes the image with `ImageDecoder`, re-encodes the
 pixels with `Bitmap.compress` into a new cache file with a random UUID name, and shares only that
 file through a non-exported `FileProvider` with a one-shot read grant. Re-encoding drops EXIF,
@@ -42,12 +42,15 @@ multi-select share and with the “save sanitized copy” path.
 mode, Wi-Fi and Bluetooth separately. Each extra step is a window in which a radio can remain
 associated with a network.
 
-**Implementation.** `OfflineTileService` is a Quick Settings `TileService` in `LenosOpsec`. On tap
-it turns off Wi-Fi and Bluetooth first, then calls `ConnectivityManager.setAirplaneMode(true)`.
-The tile is active when airplane mode is on; tapping again turns airplane mode off and leaves
-Wi-Fi/Bluetooth off for the user to re-enable deliberately. If the platform call is denied it
-falls back to the `AIRPLANE_MODE_ON` setting plus the protected broadcast, and never crashes the
-tile.
+**Implementation.** `LenosOfflineTile` is a built-in SystemUI tile available from the Quick Settings
+editor. Owner can use it after unlocking, subject to Android radio policy. It uses Android's
+airplane-mode path for the emergency callback and satellite checks, requests airplane mode on,
+then requests Wi-Fi and Bluetooth off.
+The tile shows active only once Android confirms airplane mode on and both
+Wi-Fi and Bluetooth off. Tapping an active tile turns airplane mode off using Android's usual
+behavior. If
+Android rejects a change, the tile reports it instead of manually writing
+the airplane mode setting or broadcasting a fabricated state.
 
 **Limits.**
 
@@ -55,13 +58,13 @@ tile.
   baseband, Wi-Fi or Bluetooth firmware has stopped transmitting. A faraday bag is the only
   physical guarantee.
 * NFC is not toggled. Some devices keep NFC available in airplane mode.
-* The tile needs the platform certificate for `NETWORK_SETTINGS`, `WRITE_SECURE_SETTINGS` and
-  `BLUETOOTH_PRIVILEGED`. It is built into the experimental product only.
+* The tile uses existing SystemUI privileges. The states refer to Android's user-facing Wi-Fi
+  and Bluetooth switches, which do not cover every background scanning mode.
 * The tile does not erase Wi-Fi history, saved networks, eSIMs or accounts. Use the duress/auto-BFU
   controls for destruction.
 
 **Verification.** On a test device, enable Wi-Fi and Bluetooth, tap the tile, and confirm all
-three are off and the tile shows active. Tap again and confirm only airplane mode is off. Repeat
+conditions are met and the tile shows active. Tap again and confirm airplane mode is off. Repeat
 while the screen is locked and while a call is active; observe telephony behavior rather than
 assuming.
 
@@ -120,7 +123,7 @@ stop an app from writing to the clipboard.
 other tracking parameters. The receiving app can correlate the share with an advertising profile
 even when the URL itself looks ordinary.
 
-**Implementation.** `ScrubTextActivity` registers a `text/plain` share target in `LenosOpsec`. It
+**Implementation.** `ScrubTextActivity` registers a `text/plain` share target in `LenosCleanShare`. It
 extracts `http`/`https` URLs with a local regex, removes known tracking parameters while preserving
 the path, non-tracking query parameters and fragment, and lets the user inspect the result before
 sharing or copying it. The parameter list is conservative: `utm_*`, `pk_*`, `mtm_*`, `hsa_*`,

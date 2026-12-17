@@ -10,13 +10,14 @@ import unittest
 
 from harness import SourceTreeTest
 
-APP = "experimental/app/LenosOpsec"
+APP = "app/LenosCleanShare"
+SRC = f"{APP}/src/org/lenos/cleanshare"
 
 
 class TestLinkScrubber(SourceTreeTest):
     def test_scrubber_is_conservative_and_offline(self):
         self.assert_contains(
-            f"{APP}/src/org/lenos/opsec/LinkScrubber.java",
+            f"{SRC}/LinkScrubber.java",
             "URL_PATTERN",
             "utm_",
             "fbclid",
@@ -27,7 +28,7 @@ class TestLinkScrubber(SourceTreeTest):
             "java.util.Locale.ROOT",
         )
         self.assert_not_contains(
-            f"{APP}/src/org/lenos/opsec/LinkScrubber.java",
+            f"{SRC}/LinkScrubber.java",
             "HttpURLConnection",
             "openConnection",
             "Socket",
@@ -37,7 +38,7 @@ class TestLinkScrubber(SourceTreeTest):
 
     def test_activity_only_shares_text(self):
         self.assert_contains(
-            f"{APP}/src/org/lenos/opsec/ScrubTextActivity.java",
+            f"{SRC}/ScrubTextActivity.java",
             "Intent.ACTION_SEND",
             'setType("text/plain")',
             "Intent.EXTRA_TEXT",
@@ -46,7 +47,7 @@ class TestLinkScrubber(SourceTreeTest):
             "ClipData.newPlainText",
         )
         self.assert_not_contains(
-            f"{APP}/src/org/lenos/opsec/ScrubTextActivity.java",
+            f"{SRC}/ScrubTextActivity.java",
             "INTERNET",
             "HttpURLConnection",
             "openConnection",
@@ -73,8 +74,8 @@ class TestLinkScrubber(SourceTreeTest):
                 f"{APP}/AndroidManifest.xml"):
             self.assert_xml(rel)
         for rel in (
-                f"{APP}/src/org/lenos/opsec/LinkScrubber.java",
-                f"{APP}/src/org/lenos/opsec/ScrubTextActivity.java"):
+                f"{SRC}/LinkScrubber.java",
+                f"{SRC}/ScrubTextActivity.java"):
             self.assert_java_syntax(rel)
 
 

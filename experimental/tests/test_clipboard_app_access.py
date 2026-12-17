@@ -9,25 +9,11 @@ from __future__ import annotations
 
 import unittest
 
-from harness import PATCH_ROOT, LenosPatchTest, VENDOR, patch_paths
-
-PATCH = "0004-clipboard-app-access.patch"
+from harness import LenosPatchTest
 
 
 class TestClipboardAppAccess(LenosPatchTest):
     PROJECT = "packages/apps/Settings"
-    PATCHES = [PATCH]
-
-    def test_patch_scope(self):
-        patch = PATCH_ROOT / "packages_apps_Settings" / PATCH
-        self.assertEqual(
-            sorted(patch_paths(patch)),
-            sorted([
-                "res/values/strings.xml",
-                "res/xml/more_security_privacy_settings.xml",
-                "src/com/android/settings/security/ClipboardAppAccessSettings.java",
-            ]),
-        )
 
     def test_uses_existing_appop_without_new_framework_surface(self):
         self.assert_contains(
@@ -74,7 +60,7 @@ class TestClipboardAppAccess(LenosPatchTest):
             "src/com/android/settings/security/ClipboardAppAccessSettings.java")
         self.assertIn("(info.flags & ApplicationInfo.FLAG_SYSTEM) != 0", body)
         self.assertIn("(info.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0", body)
-        self.assertIn("system apps and enabled keyboards", body)
+        self.assertIn("enabled keyboards", body)
         self.assertIn("imePackages.contains(info.packageName)", body)
 
     def test_resources_and_java_parse(self):

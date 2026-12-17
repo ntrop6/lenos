@@ -59,7 +59,7 @@ setting "clipboard screen-off clear" clipboard_clear_on_screen_off
 setting "native debugging block" block_native_debugging
 
 printf '\nPackage paths:\n'
-for pkg in org.lenos.opsec com.android.settings com.stevesoltys.seedvault; do
+for pkg in org.lenos.cleanshare com.android.systemui com.android.settings com.stevesoltys.seedvault; do
     path="$("$ADB" shell pm path "$pkg" 2>/dev/null | tr -d '\r' | head -n 1)"
     printf '%-32s %s\n' "$pkg" "${path:-<not installed>}"
 done
@@ -74,16 +74,16 @@ printf '%-32s %s\n' "kernel.dmesg_restrict" "${dmesg_restrict:-<unreadable>}"
 config="$("$ADB" shell test -r /proc/config.gz && echo present || echo absent)"
 printf '%-32s %s\n' "/proc/config.gz" "$config"
 
-printf '\nOPSEC app network permission check:\n'
-if "$ADB" shell pm path org.lenos.opsec >/dev/null 2>&1; then
-    if "$ADB" shell dumpsys package org.lenos.opsec 2>/dev/null \
+printf '\nClean Share network permission check:\n'
+if "$ADB" shell pm path org.lenos.cleanshare >/dev/null 2>&1; then
+    if "$ADB" shell dumpsys package org.lenos.cleanshare 2>/dev/null \
             | grep -q 'android.permission.INTERNET'; then
-        printf 'WARN: LenosOpsec declares INTERNET\n'
+        printf 'WARN: LenosCleanShare declares INTERNET\n'
     else
         printf 'ok:   no INTERNET declaration observed\n'
     fi
 else
-    printf 'WARN: LenosOpsec is not installed\n'
+    printf 'WARN: LenosCleanShare is not installed\n'
 fi
 
 printf '\nNOTE: this script made no changes. Behavioral checks that need a\n'

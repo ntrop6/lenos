@@ -1,0 +1,329 @@
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 140bb805af522ea0a29cbc1ff4e754227d67f5fc..60b6aaefc6e44696314bc938868b59bed8073275 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -107,7 +107,7 @@
+ 
+     <!-- Tiles native to System UI. Order should match "quick_settings_tiles_default" -->
+     <string name="quick_settings_tiles_stock" translatable="false">
+-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,ambient_display,aod,caffeine,heads_up,powershare,profiles,reading_mode,sync,usb_tether,vpn
++        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,nfc,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,ambient_display,aod,caffeine,heads_up,powershare,profiles,reading_mode,sync,usb_tether,vpn,lenos_offline
+     </string>
+ 
+     <!-- The tiles to display in QuickSettings -->
+diff --git a/packages/SystemUI/res/values/strings_lenos_offline.xml b/packages/SystemUI/res/values/strings_lenos_offline.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..095b704b727eb96541b153bce335c55bbf200d61
+--- /dev/null
++++ b/packages/SystemUI/res/values/strings_lenos_offline.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="lenos_offline_tile_label">Offline</string>
++    <string name="lenos_offline_tile_on">Airplane on; Wi-Fi and Bluetooth off</string>
++    <string name="lenos_offline_tile_off">Airplane mode off</string>
++    <string name="lenos_offline_tile_incomplete">Wi-Fi or Bluetooth not confirmed off</string>
++    <string name="lenos_offline_tile_states">Airplane mode: %1$s. Wi-Fi: %2$s. Bluetooth: %3$s.</string>
++    <string name="lenos_offline_tile_failed">Android could not change all requested radio settings.</string>
++    <string name="lenos_radio_on">On</string>
++    <string name="lenos_radio_off">Off</string>
++    <string name="lenos_radio_unknown">Not confirmed</string>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/AirplaneModeTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/AirplaneModeTile.java
+index 910b21fdcbfea6ed352a2440e6275278e40fcfb7..2a63dfab4cb8fc61329a94c866e4b68a0b59bf4d 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/AirplaneModeTile.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/AirplaneModeTile.java
+@@ -113,9 +113,17 @@ public class AirplaneModeTile extends QSTileImpl<BooleanState> {
+ 
+     @Override
+     public void handleClick(@Nullable Expandable expandable) {
+-        boolean airplaneModeEnabled = mState.value;
+-        MetricsLogger.action(mContext, getMetricsCategory(), !airplaneModeEnabled);
+-        if (!airplaneModeEnabled && TelephonyProperties.in_ecm_mode().orElse(false)) {
++        requestAirplaneMode(!mState.value);
++    }
++
++    protected final boolean isAirplaneModeOn() {
++        return mSetting.getValue() != 0;
++    }
++
++    /** Keep satellite and emergency restrictions in one place for radio-control tiles. */
++    protected final void requestAirplaneMode(boolean enabled) {
++        MetricsLogger.action(mContext, getMetricsCategory(), enabled);
++        if (enabled && TelephonyProperties.in_ecm_mode().orElse(false)) {
+             mActivityStarter.postStartActivityDismissingKeyguard(
+                     new Intent(TelephonyManager.ACTION_SHOW_NOTICE_ECM_BLOCK_OTHERS), 0);
+             return;
+@@ -127,13 +135,13 @@ public class AirplaneModeTile extends QSTileImpl<BooleanState> {
+         mClickJob = SatelliteDialogUtils.mayStartSatelliteWarningDialog(
+                 mContext, this, TYPE_IS_AIRPLANE_MODE, isAllowClick -> {
+                     if (isAllowClick) {
+-                        setEnabled(!airplaneModeEnabled);
++                         setEnabled(enabled);
+                     }
+                     return null;
+                 });
+     }
+ 
+-    private void setEnabled(boolean enabled) {
++    protected void setEnabled(boolean enabled) {
+         mLazyConnectivityManager.get().setAirplaneMode(enabled);
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/LenosOfflineTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/LenosOfflineTile.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a4e95cb50e2e41a70cf97d35814eac0a204406f
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/LenosOfflineTile.java
+@@ -0,0 +1,204 @@
++/*
++ * SPDX-FileCopyrightText: 2026 lenOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.qs.tiles;
++
++import android.bluetooth.BluetoothAdapter;
++import android.bluetooth.BluetoothManager;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.net.ConnectivityManager;
++import android.net.wifi.WifiManager;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.UserManager;
++import android.service.quicksettings.Tile;
++import android.widget.Switch;
++import android.widget.Toast;
++
++import androidx.annotation.Nullable;
++
++import com.android.internal.logging.MetricsLogger;
++import com.android.systemui.animation.Expandable;
++import com.android.systemui.broadcast.BroadcastDispatcher;
++import com.android.systemui.dagger.qualifiers.Background;
++import com.android.systemui.dagger.qualifiers.Main;
++import com.android.systemui.plugins.ActivityStarter;
++import com.android.systemui.plugins.FalsingManager;
++import com.android.systemui.plugins.statusbar.StatusBarStateController;
++import com.android.systemui.qs.QSHost;
++import com.android.systemui.qs.QsEventLogger;
++import com.android.systemui.qs.logging.QSLogger;
++import com.android.systemui.res.R;
++import com.android.systemui.settings.UserTracker;
++import com.android.systemui.statusbar.policy.KeyguardStateController;
++import com.android.systemui.util.settings.GlobalSettings;
++
++import javax.inject.Inject;
++
++import dagger.Lazy;
++
++/** An opt-in stock tile. Active means Android reported the requested radio settings. */
++public final class LenosOfflineTile extends AirplaneModeTile {
++    public static final String TILE_SPEC = "lenos_offline";
++    private static final int UNKNOWN = -1;
++
++    private final BroadcastDispatcher mBroadcastDispatcher;
++    private final UserTracker mUserTracker;
++    private final BroadcastReceiver mRadioReceiver = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            refreshState();
++        }
++    };
++    private boolean mListening;
++
++    @Inject
++    public LenosOfflineTile(QSHost host, QsEventLogger uiEventLogger, @Background Looper looper,
++            @Main Handler mainHandler, FalsingManager falsingManager, MetricsLogger metricsLogger,
++            StatusBarStateController statusBarStateController, ActivityStarter activityStarter,
++            QSLogger qsLogger, BroadcastDispatcher broadcastDispatcher,
++            Lazy<ConnectivityManager> connectivityManager, GlobalSettings globalSettings,
++            UserTracker userTracker) {
++        super(host, uiEventLogger, looper, mainHandler, falsingManager, metricsLogger,
++                statusBarStateController, activityStarter, qsLogger, broadcastDispatcher,
++                connectivityManager, globalSettings, userTracker);
++        mBroadcastDispatcher = broadcastDispatcher;
++        mUserTracker = userTracker;
++    }
++
++    @Override
++    public void handleClick(@Nullable Expandable expandable) {
++        if (!canChangeRadios()) return;
++        final boolean offline = isAirplaneModeOn() && wifiState() == WifiManager.WIFI_STATE_DISABLED
++                && bluetoothState() == BluetoothAdapter.STATE_OFF;
++        requestAirplaneMode(!offline);
++    }
++
++    @Override
++    protected void setEnabled(boolean enabled) {
++        // The stock confirmation can finish asynchronously; check the current user again.
++        final KeyguardStateController keyguard = mHost.getKeyguardStateController();
++        if (!canChangeRadios() || (keyguard.isMethodSecure() && keyguard.isShowing())) return;
++        boolean accepted = true;
++        if (enabled != isAirplaneModeOn()) {
++            try {
++                super.setEnabled(enabled);
++            } catch (RuntimeException e) {
++                accepted = false;
++            }
++        }
++        if (enabled && accepted) {
++            final boolean wifiAccepted = requestWifiOff();
++            final boolean bluetoothAccepted = requestBluetoothOff();
++            accepted = wifiAccepted && bluetoothAccepted;
++        }
++        if (!accepted) {
++            mUiHandler.post(() -> Toast.makeText(mContext, R.string.lenos_offline_tile_failed,
++                    Toast.LENGTH_SHORT).show());
++        }
++        refreshState();
++    }
++
++    @Override
++    protected void handleUpdateState(BooleanState state, Object arg) {
++        final boolean airplane = isAirplaneModeOn();
++        final int wifi = wifiState();
++        final int bluetooth = bluetoothState();
++        state.value = airplane && wifi == WifiManager.WIFI_STATE_DISABLED
++                && bluetooth == BluetoothAdapter.STATE_OFF;
++        checkIfRestrictionEnforcedByAdminOnly(state, UserManager.DISALLOW_AIRPLANE_MODE);
++        state.state = !canChangeRadios() ? Tile.STATE_UNAVAILABLE
++                : state.value ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
++        state.label = getTileLabel();
++        state.icon = maybeLoadResourceIcon(state.value
++                ? R.drawable.qs_airplane_icon_on : R.drawable.qs_airplane_icon_off);
++        state.secondaryLabel = mContext.getString(state.value ? R.string.lenos_offline_tile_on
++                : airplane ? R.string.lenos_offline_tile_incomplete : R.string.lenos_offline_tile_off);
++        state.contentDescription = mContext.getString(R.string.lenos_offline_tile_states,
++                describeState(airplane ? 1 : 0, 1, 0),
++                describeState(wifi, WifiManager.WIFI_STATE_ENABLED, WifiManager.WIFI_STATE_DISABLED),
++                describeState(bluetooth, BluetoothAdapter.STATE_ON, BluetoothAdapter.STATE_OFF));
++        state.expandedAccessibilityClassName = Switch.class.getName();
++    }
++
++    @Override
++    public CharSequence getTileLabel() {
++        return mContext.getString(R.string.lenos_offline_tile_label);
++    }
++
++    @Override
++    public void handleSetListening(boolean listening) {
++        super.handleSetListening(listening);
++        if (mListening == listening) return;
++        mListening = listening;
++        if (listening) {
++            final IntentFilter filter = new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION);
++            filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
++            mBroadcastDispatcher.registerReceiver(mRadioReceiver, filter);
++        } else {
++            mBroadcastDispatcher.unregisterReceiver(mRadioReceiver);
++        }
++    }
++
++    private boolean canChangeRadios() {
++        final UserManager users = mUserTracker.getUserContext().getSystemService(UserManager.class);
++        return users != null && users.isSystemUser()
++                && !users.hasUserRestriction(UserManager.DISALLOW_AIRPLANE_MODE)
++                && !users.hasUserRestriction(UserManager.DISALLOW_CHANGE_WIFI_STATE)
++                && !users.hasUserRestriction(UserManager.DISALLOW_CONFIG_BLUETOOTH);
++    }
++
++    private boolean requestWifiOff() {
++        try {
++            final WifiManager wifi = mContext.getSystemService(WifiManager.class);
++            return wifi != null && (wifi.getWifiState() == WifiManager.WIFI_STATE_DISABLED
++                    || wifi.setWifiEnabled(false));
++        } catch (RuntimeException e) {
++            return false;
++        }
++    }
++
++    private boolean requestBluetoothOff() {
++        try {
++            final BluetoothAdapter bluetooth = bluetoothAdapter();
++            return bluetooth == null || bluetooth.getState() == BluetoothAdapter.STATE_OFF
++                    || bluetooth.disable();
++        } catch (RuntimeException e) {
++            return false;
++        }
++    }
++
++    private int wifiState() {
++        try {
++            final WifiManager wifi = mContext.getSystemService(WifiManager.class);
++            return wifi == null ? UNKNOWN : wifi.getWifiState();
++        } catch (RuntimeException e) {
++            return UNKNOWN;
++        }
++    }
++
++    private int bluetoothState() {
++        try {
++            final BluetoothAdapter bluetooth = bluetoothAdapter();
++            return bluetooth == null ? BluetoothAdapter.STATE_OFF : bluetooth.getState();
++        } catch (RuntimeException e) {
++            return UNKNOWN;
++        }
++    }
++
++    @Nullable
++    private BluetoothAdapter bluetoothAdapter() {
++        final BluetoothManager manager = mContext.getSystemService(BluetoothManager.class);
++        return manager == null ? null : manager.getAdapter();
++    }
++
++    private String describeState(int state, int enabled, int disabled) {
++        if (state == enabled) return mContext.getString(R.string.lenos_radio_on);
++        if (state == disabled) return mContext.getString(R.string.lenos_radio_off);
++        return mContext.getString(R.string.lenos_radio_unknown);
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt b/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
+index 3b71bc04ca4b595bbd9bfa6755d30cb91486e26e..71ea9a92e49678ce447a3f3d08c21f4aa1c1285f 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/connectivity/ConnectivityModule.kt
+@@ -24,6 +24,7 @@ import com.android.systemui.qs.pipeline.shared.TileSpec
+ import com.android.systemui.qs.shared.model.TileCategory
+ import com.android.systemui.qs.tileimpl.QSTileImpl
+ import com.android.systemui.qs.tiles.AirplaneModeTile
++import com.android.systemui.qs.tiles.LenosOfflineTile
+ import com.android.systemui.qs.tiles.BluetoothTile
+ import com.android.systemui.qs.tiles.CastTile
+ import com.android.systemui.qs.tiles.DataSaverTile
+@@ -125,6 +126,11 @@ interface ConnectivityModule {
+     @StringKey(AirplaneModeTile.TILE_SPEC)
+     fun bindAirplaneModeTile(airplaneModeTile: AirplaneModeTile): QSTileImpl<*>
+ 
++    @Binds
++    @IntoMap
++    @StringKey(LenosOfflineTile.TILE_SPEC)
++    fun bindLenosOfflineTile(tile: LenosOfflineTile): QSTileImpl<*>
++
+     /** Inject DataSaverTile into tileMap in QSModule */
+     @Binds
+     @IntoMap
+@@ -203,6 +209,21 @@ interface ConnectivityModule {
+                 category = TileCategory.CONNECTIVITY,
+             )
+ 
++        @Provides
++        @IntoMap
++        @StringKey(LenosOfflineTile.TILE_SPEC)
++        fun provideLenosOfflineTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
++            QSTileConfig(
++                tileSpec = TileSpec.create(LenosOfflineTile.TILE_SPEC),
++                uiConfig =
++                    QSTileUIConfig.Resource(
++                        iconRes = R.drawable.qs_airplane_icon_off,
++                        labelRes = R.string.lenos_offline_tile_label,
++                    ),
++                instanceId = uiEventLogger.getNewInstanceId(),
++                category = TileCategory.CONNECTIVITY,
++            )
++
+         /** Inject AirplaneModeTile into tileViewModelMap in QSModule */
+         @Provides
+         @IntoMap
