@@ -1,0 +1,6 @@
+android_app {
+    name: "LenosCleanShare",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    static_libs: ["androidx.core_core"],
+}

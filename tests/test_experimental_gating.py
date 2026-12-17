@@ -1,14 +1,14 @@
 """Build-time gate for the optional experimental lenOS work.
 
-The experimental patches and OPSEC app live in this repository, but they are
+The experimental patches live in this repository, but they are
 not part of the default 1.0 build. This test locks down the three independent
 gates:
 
 * the stable patch root and the experimental patch root are separate;
-* the driver only applies/installs experimental inputs when
+* the driver only applies experimental patches when
   ``LENOS_EXPERIMENTAL=1``;
 * the product makefile only inherits the experimental fragment under the same
-  flag, and the default product does not name ``LenosOpsec``.
+  flag.
 
 These are source-level checks. They do not build, boot, flash or validate any
 experimental feature.
@@ -84,13 +84,12 @@ class TestExperimentalLayout(unittest.TestCase):
                 "0001-hardened-thread-stacks.patch"):
             self.assertNotIn(unexpected, stable_files)
 
-    def test_all_experimental_patches_apply_after_stable_context(self):
+    def test_promoted_clipboard_patch_keeps_stable_context(self):
         # The one conflict found when stacking the series was ClipboardService's
         # import block: stable Secure Paste adds ApplicationInfo. Keep that
         # rebased context explicit so a future regeneration cannot silently
         # drop the stable-base requirement.
-        patch = (EXPERIMENTAL / "frameworks_base"
-                 / "0004-clipboard-clear-on-screen-off.patch")
+        patch = (VENDOR / "patches" / "frameworks_base" / "0033-lenos-screen-off-clipboard.patch")
         body = patch.read_text(encoding="utf-8")
         self.assertIn("+import android.content.IntentFilter;", body)
         self.assertIn(" import android.content.pm.ApplicationInfo;", body)
@@ -105,11 +104,6 @@ class TestExperimentalLayout(unittest.TestCase):
 
 
 class TestProductGate(unittest.TestCase):
-    def test_opsec_app_does_not_pin_a_stale_target_sdk(self):
-        manifest = (VENDOR / "experimental/app/LenosOpsec/AndroidManifest.xml").read_text(
-            encoding="utf-8")
-        self.assertNotIn("<uses-sdk", manifest)
-
     def test_default_product_does_not_name_experimental_packages(self):
         body = (VENDOR / "config/lenos.mk").read_text(encoding="utf-8")
         self.assertNotIn("LenosOpsec", body)
@@ -120,11 +114,10 @@ class TestProductGate(unittest.TestCase):
             "$(call inherit-product, vendor/lenos/config/lenos-experimental.mk)",
             body)
 
-    def test_experimental_fragment_is_the_only_place_with_the_app(self):
+    def test_experimental_fragment_sets_marker(self):
         body = (VENDOR / "config/lenos-experimental.mk").read_text(encoding="utf-8")
-        self.assertIn("LenosOpsec", body)
         self.assertIn("ro.lenos.experimental=1", body)
-        self.assertNotIn("LenosOpsec", (VENDOR / "config/lenos.mk").read_text())
+        self.assertNotIn("LenosOpsec", body)
 
     def test_hardened_thread_stacks_are_part_of_the_experimental_series(self):
         fragment = (VENDOR / "config/lenos-experimental.mk").read_text()
@@ -145,27 +138,14 @@ class TestProductGate(unittest.TestCase):
                 "hardened thread stacks"):
             self.assertIn(needle, body)
 
-    def test_experimental_app_source_is_opt_in_and_local_only(self):
-        app = VENDOR / "experimental/app/LenosOpsec"
-        self.assertTrue((app / "Android.bp").is_file())
-        manifest = (app / "AndroidManifest.xml").read_text()
-        self.assertNotIn("android.permission.INTERNET", manifest)
-        for rel in (app / "src/org/lenos/opsec").glob("*.java"):
-            body = rel.read_text()
-            self.assertNotIn("java.net.", body, rel)
-            self.assertNotIn("HttpURLConnection", body, rel)
-            self.assertNotIn("Socket", body, rel)
-
-    def test_driver_gates_patch_application_and_app_install(self):
+    def test_driver_gates_experimental_patch_application(self):
         body = (VENDOR / "lenos-1.0-shizuku.sh").read_text()
         for needle in (
                 "experimental_enabled()",
                 'export LENOS_EXPERIMENTAL="$experimental"',
                 "--experimental --reset",
                 "--experimental --check",
-                "--experimental --apply",
-                'cp -a "$VENDOR/experimental/app/." "$SRC/vendor/lenos/app/"',
-                "experimental app present in a stable build tree"):
+                "--experimental --apply"):
             self.assertIn(needle, body)
 
     def test_driver_detects_experimental_before_reset_and_validates_stable_first(self):
@@ -196,7 +176,7 @@ class TestPatchToolModes(unittest.TestCase):
         lines = self.run_list("--experimental")
         projects = {line.split("\t", 1)[0] for line in lines}
         self.assertEqual(projects, EXPECTED_PROJECTS)
-        self.assertEqual(len(lines), 11)
+        self.assertEqual(len(lines), 8)
         self.assertIn("bionic\t0001-hardened-thread-stacks.patch", lines)
         self.assertIn("frameworks/base\t0001-system-app-update-verity.patch", lines)
         self.assertIn("packages/apps/Settings\t0005-native-debugging-block.patch", lines)
@@ -207,11 +187,6 @@ class TestPatchToolModes(unittest.TestCase):
         projects = {line.split("\t", 1)[0] for line in self.run_list()}
         self.assertNotIn("packages/apps/SetupWizard", projects)
         self.assertNotIn("packages/apps/Seedvault", projects)
-
-    def test_experimental_app_is_present_as_source_not_a_patch(self):
-        self.assertTrue((VENDOR / "experimental/app/LenosOpsec/Android.bp").is_file())
-        self.assertFalse((EXPERIMENTAL / "vendor_lenos").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

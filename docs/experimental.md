@@ -25,29 +25,16 @@ the same variable yourself:
 LENOS_EXPERIMENTAL=1 mka bacon
 ```
 
-Without it, `LenosOpsec` is not in `PRODUCT_PACKAGES` and the experimental app
-source is not installed into `$WS/vendor/lenos/app/`. For a manual build, copy
-it there yourself after applying the series:
-
-```bash
-cp -a experimental/app/LenosOpsec "$WS/vendor/lenos/app/"
-```
-
 ## Layout
 
 | Path | Purpose |
 |---|---|
 | `patches-experimental/<alias>/series` | Upstream-project patches applied **after** `patches/` |
-| `experimental/app/LenosOpsec/` | OPSEC app source, installed only for an experimental build |
-| `config/lenos-experimental.mk` | Experimental product fragment (`LenosOpsec`, `ro.lenos.experimental=1`, `ro.lenos.hardened_thread_stacks=1`) |
+| `config/lenos-experimental.mk` | Experimental product fragment (`ro.lenos.experimental=1`, `ro.lenos.hardened_thread_stacks=1`) |
 | `experimental/docs/` | OPSEC threat model, provenance, security review, device checklist |
-| `experimental/tests/` | Source-level tests for the experimental series and app |
+| `experimental/tests/` | Source-level tests for the experimental series and promoted privacy tools |
 | `tools/verify-build.sh` | Read-only post-build artifact check |
 | `tools/verify-device.sh` | Read-only adb property/setting/package check |
-
-There is no `patches-experimental/vendor_lenos/` patch. The former
-`vendor_lenos/0001-opsec-tools.patch` is now the gated source tree above, so
-the patchkit never edits its own checkout.
 
 ## Apply-order contract
 

@@ -19,11 +19,11 @@ stop the default series from applying.
 | **#23 partial / ENF-1** global opt-in native-debugging block | `frameworks_base/0005-native-debugging-block.patch` + `packages_apps_Settings/0005-native-debugging-block.patch` | Implemented source-only; **not per-app** and **not built** |
 | **HTS-1 / #33 partial** hardened thread stacks | `bionic/0001-hardened-thread-stacks.patch` | Implemented source-only; **experimental-only**, **not built or booted** |
 | **#27** Seedvault/GrapheneOS app-id isolation | `packages_apps_Seedvault/0001-grapheneos-app-id-prefix.patch` | Implemented prefix port + GrapheneOS chunker; **restore compatibility unverified** |
-| **OPS-1** metadata-scrubbing share target | `experimental/app/LenosOpsec` | Implemented; re-encodes images; **not built** |
-| **OPS-2** one-tap Offline radio tile | `experimental/app/LenosOpsec` | Implemented; **not built** |
+| **OPS-1** metadata-scrubbing share target | Stable `app/LenosCleanShare` | Implemented; re-encodes images; **not built** |
+| **OPS-2** one-tap Offline radio tile | Stable `frameworks_base/0034` | Implemented in SystemUI; **not built** |
 | **OPS-3** clear clipboard on screen off | `frameworks_base/0004-clipboard-clear-on-screen-off.patch` + `packages_apps_Settings/0003-clipboard-privacy.patch` | Implemented; opt-in; **not built** |
 | **OPS-4 / #8 stage 2** per-app clipboard read control | `packages_apps_Settings/0004-clipboard-app-access.patch` | Implemented with AOSP's existing `OP_READ_CLIPBOARD` AppOps policy; **not built** |
-| **OPS-5** tracking-parameter scrubber for shared text | `experimental/app/LenosOpsec` | Implemented; local-only link sanitizer; **not built** |
+| **OPS-5** tracking-parameter scrubber for shared text | Stable `app/LenosCleanShare` | Implemented; local-only link sanitizer; **not built** |
 
 `STATUS.md` tracks the workstreams that are still blocked and why. The table
 above is not a statement that the rest of the roadmap is done.
@@ -123,10 +123,9 @@ python3 tools/lenos-patch.py --tree "$WS" --experimental --require-applied
 `--require-applied` reverse-replays the whole series in a temporary copy, so
 overlapping patches cannot produce a false `missing`. Use it as the build gate.
 
-For a manual build, copy the experimental app and pass the flag to the build:
+For a manual build, pass the flag to the build:
 
 ```bash
-cp -a experimental/app/LenosOpsec "$WS/vendor/lenos/app/"
 LENOS_EXPERIMENTAL=1 mka bacon
 ```
 
@@ -147,8 +146,7 @@ python3 tools/lenos-patch.py --tree "$WS" --experimental --reset
 python3 tools/lenos-patch.py --tree "$WS" --reset
 ```
 
-Remove a manually copied `app/LenosOpsec` as well. The driver detects this
-ordering automatically.
+The driver detects this ordering automatically.
 
 Two read-only helpers are included for the first build window:
 

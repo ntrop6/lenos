@@ -26,10 +26,12 @@ Usage:
     lenos-patch.py --tree /path/to/lineage --experimental --reset
     lenos-patch.py --tree /path/to/lineage --require-applied
     lenos-patch.py --tree /path/to/lineage --experimental --require-applied
-    lenos-patch.py --list [--experimental]
+    lenos-patch.py --tree /path/to/lineage --sandboxed-play --apply
+    lenos-patch.py --list [--experimental | --sandboxed-play]
 
 The experimental series is always applied **after** the stable 1.0 series and
 must be checked/applied separately. It is not part of a default build.
+Sandboxed Play is another optional series layered after stable.
 """
 from __future__ import annotations
 
@@ -46,6 +48,7 @@ from lenos_projects import PROJECT_ALIASES, alias_for, project_for  # noqa: E402
 HERE = Path(__file__).resolve().parent.parent  # vendor/lenos
 STABLE_PATCH_ROOT = HERE / "patches"
 EXPERIMENTAL_PATCH_ROOT = HERE / "patches-experimental"
+SANDBOXED_PLAY_PATCH_ROOT = HERE / "patches-sandboxed-play"
 
 
 def patch_root_for(experimental: bool) -> Path:
@@ -244,6 +247,34 @@ def classify_series(
     return flags, False
 
 
+def prepare_stack(tree: Path, targets: list[str], root: Path, *, apply: bool) -> int:
+    """Check the full stack before writing, including on trees already carrying stable."""
+    pending = []
+    for project in targets:
+        checkout = tree / project
+        if not (checkout / ".git").exists():
+            raise SystemExit(f"ERROR: missing Android checkout: {checkout}")
+        stable = series(project, STABLE_PATCH_ROOT)
+        extra = series(project, root) if root != STABLE_PATCH_ROOT else []
+        stack = stable + extra
+        if not stack:
+            raise SystemExit(f"ERROR: no patches for {project}")
+        if series_applied(checkout, stack):
+            print(f"  ready {project}: already prepared")
+            continue
+        if extra and series_applied(checkout, stable):
+            stack = extra
+        series_check(checkout, stack)
+        pending.append((checkout, stack))
+
+    if apply:
+        for checkout, stack in pending:
+            for patch in stack:
+                git_apply(checkout, patch, reverse=False, check=False)
+            print(f"  ready {checkout.relative_to(tree)}: patches applied")
+    return 0
+
+
 def reset_project(project: str, pdir: Path, patches: list[Path]) -> None:
     """Restore the pinned state: checkout tracked files, remove created files."""
     dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
@@ -303,11 +334,17 @@ def main() -> int:
     ap.add_argument("--reset", action="store_true",
                     help="restore the series' projects to the pinned revision "
                          "(git checkout + remove files the series created)")
-    ap.add_argument("--experimental", action="store_true",
-                    help="use patches-experimental/ (apply only after the stable series)")
+    optional_series = ap.add_mutually_exclusive_group()
+    optional_series.add_argument("--experimental", action="store_true",
+                                 help="use patches-experimental/ (apply after stable)")
+    optional_series.add_argument("--sandboxed-play", action="store_true",
+                                 help="use patches-sandboxed-play/ (apply after stable)")
+    ap.add_argument("--with-stable", action="store_true",
+                    help="check or prepare stable and the selected optional series together")
     args = ap.parse_args()
 
-    root = patch_root_for(args.experimental)
+    root = (SANDBOXED_PLAY_PATCH_ROOT if args.sandboxed_play
+            else patch_root_for(args.experimental))
 
     if args.list:
         for project in projects(root):
@@ -324,6 +361,10 @@ def main() -> int:
                  "--require-applied/--reset")
     if args.reverse and not (args.apply or args.check):
         ap.error("--reverse is a modifier for --check or --apply")
+    if args.sandboxed_play and args.reset:
+        ap.error("use --sandboxed-play --apply --reverse to keep the stable series")
+    if args.with_stable and (args.reverse or not (args.apply or args.check)):
+        ap.error("--with-stable requires a forward --check or --apply")
 
     if not args.tree:
         ap.error("--tree is required unless --list")
@@ -332,6 +373,24 @@ def main() -> int:
     targets = args.project or projects(root)
     if not targets:
         raise SystemExit("ERROR: no projects with a series file found in " + str(root))
+
+    if args.apply and args.sandboxed_play:
+        required = list(targets)
+        if not args.project and not args.reverse:
+            required += [
+                "packages/apps/GmsCompat",
+                "packages/apps/AppCompatConfig",
+                "packages/apps/LogViewer",
+                "external/GmsCompatConfig",
+                "external/AppCompatConfig",
+            ]
+        missing = [project for project in required if not (tree / project / ".git").exists()]
+        if missing:
+            raise SystemExit("ERROR: missing Android projects: " + ", ".join(missing))
+
+    if args.with_stable:
+        targets = args.project or sorted(set(targets) | set(projects(STABLE_PATCH_ROOT)))
+        return prepare_stack(tree, targets, root, apply=args.apply)
 
     if args.apply:
         # Verify every target project before writing to any of them. Without

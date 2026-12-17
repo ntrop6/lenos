@@ -1,0 +1,87 @@
+diff --git a/res/values/strings_lenos.xml b/res/values/strings_lenos.xml
+index a5bfdba0b36011ce63f05f7d96d53a2b21216e67..d151f2fd2fec60d0a75f45d0e61f23930d9b365c 100644
+--- a/res/values/strings_lenos.xml
++++ b/res/values/strings_lenos.xml
+@@ -4,6 +4,8 @@
+   SPDX-License-Identifier: Apache-2.0
+ -->
+ <resources>
++    <string name="lenos_connectivity_checks_title">Internet and captive portal checks</string>
++    <string name="lenos_connectivity_checks_summary">Android normally contacts Cloudflare when checks are enabled. Sign-in pages may not be detected when checks are off. Reconnect to apply this device-wide setting.</string>
+     <string name="lenos_monet_style_title">Palette style</string>
+     <string name="lenos_monet_style_default">Theme default</string>
+     <string name="lenos_monet_style_failed">Could not change the palette style.</string>
+diff --git a/res/xml/lenos_settings.xml b/res/xml/lenos_settings.xml
+index 9599451107c7c4f32c158a7dd4803b4556df6496..660671ee0e1286cdf34157c568d52afad419528e 100644
+--- a/res/xml/lenos_settings.xml
++++ b/res/xml/lenos_settings.xml
+@@ -183,6 +183,13 @@
+     </PreferenceCategory>
+ 
+     <PreferenceCategory android:title="@string/lenos_privacy_title">
++        <androidx.preference.SwitchPreferenceCompat
++            android:key="lenos_connectivity_checks"
++            android:title="@string/lenos_connectivity_checks_title"
++            android:summary="@string/lenos_connectivity_checks_summary"
++            android:persistent="false"
++            android:iconSpaceReserved="false" />
++
+         <Preference
+             android:key="lenos_wifi_privacy"
+             android:title="@string/lenos_wifi_privacy_title"
+diff --git a/src/com/android/settings/lenos/LenosSettingsFragment.java b/src/com/android/settings/lenos/LenosSettingsFragment.java
+index d1a1287c63713cf0b90eee47dfca7d8d2ebd0f67..429edc1f92c0f023651a278c25f1b6852d54e8b0 100644
+--- a/src/com/android/settings/lenos/LenosSettingsFragment.java
++++ b/src/com/android/settings/lenos/LenosSettingsFragment.java
+@@ -16,6 +16,7 @@ import android.database.Cursor;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Process;
++import android.os.UserManager;
+ import android.provider.Settings;
+ import android.text.TextUtils;
+ import android.widget.Toast;
+@@ -76,6 +77,7 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+     private static final String KEY_SECURITY_STATUS = "lenos_security_status";
+     private static final String KEY_WIFI_PRIVACY = "lenos_wifi_privacy";
+     private static final String KEY_APP_NETWORK = "lenos_app_network";
++    private static final String KEY_CONNECTIVITY_CHECKS = "lenos_connectivity_checks";
+     private static final String KEY_ABOUT = "lenos_about";
+ 
+     private static final String[] THEME_VALUES = {
+@@ -215,6 +217,7 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+         refreshLauncherShapes();
+         refreshLauncherThemedIcons();
+         refreshSecurityStatus();
++        refreshConnectivityChecksPreference();
+     }
+ 
+     // ---------------------------------------------------------------------
+@@ -1448,6 +1451,13 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+     // ---------------------------------------------------------------------
+ 
+     private void configurePrivacyPreferences() {
++        SwitchPreferenceCompat checks = findPreference(KEY_CONNECTIVITY_CHECKS);
++        UserManager users = requireContext().getSystemService(UserManager.class);
++        checks.setEnabled(users != null && users.isAdminUser());
++        checks.setOnPreferenceChangeListener((p, value) ->
++                Settings.Global.putInt(getContentResolver(), Settings.Global.CAPTIVE_PORTAL_MODE,
++                        Boolean.TRUE.equals(value) ? Settings.Global.CAPTIVE_PORTAL_MODE_PROMPT
++                                : Settings.Global.CAPTIVE_PORTAL_MODE_IGNORE));
+         Preference wifi = findPreference(KEY_WIFI_PRIVACY);
+         if (wifi != null) {
+             wifi.setOnPreferenceClickListener(p -> {
+@@ -1469,6 +1479,13 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+         }
+     }
+ 
++    private void refreshConnectivityChecksPreference() {
++        SwitchPreferenceCompat checks = findPreference(KEY_CONNECTIVITY_CHECKS);
++        int mode = Settings.Global.getInt(getContentResolver(), Settings.Global.CAPTIVE_PORTAL_MODE,
++                Settings.Global.CAPTIVE_PORTAL_MODE_PROMPT);
++        checks.setChecked(mode != Settings.Global.CAPTIVE_PORTAL_MODE_IGNORE);
++    }
++
+     private void openStatusBarSettings() {
+         Intent intent = new Intent(STATUS_BAR_ACTION);
+         intent.addCategory(Intent.CATEGORY_DEFAULT);

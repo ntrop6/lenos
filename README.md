@@ -29,6 +29,12 @@ applies it.
 The full list, including what does not work, is in
 [`docs/features.md`](docs/features.md).
 
+## Build
+
+Run `./lenos-1.0-shizuku.sh setup` for the numbered profile and build menu.
+It uses an existing LineageOS checkout; see [`docs/build.md`](docs/build.md)
+for the source setup and signing options.
+
 ## Root and verified boot
 
 The default image is rootless: no `su`, BakaSU, KernelSU, or Magisk is
@@ -106,7 +112,6 @@ python3 vendor/lenos/tools/lenos-patch.py --tree . --reset
 - `patches/packages_apps_Settings/` — the native lenOS panel merged into
   Settings (appearance, motion, launcher and security controls)
 - `config/`, `rro/` — product configuration and privacy overlays
-- `experimental/app/` — optional app source, built only with `LENOS_EXPERIMENTAL=1`
 - `docs/` — build notes, feature list, porting notes, local personalization, flashing safety
 - `experimental/` — opt-in app source, checks, and status notes
 - `tools/` — patch application, read-only verification helpers, and the pinned

@@ -1,0 +1,135 @@
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index c5b10eb8f6c4e80f0e147395215253691f7260d3..d029b9f066e7e434d55e18a9f076d0fa4e31467d 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -13163,6 +13163,9 @@ public final class Settings {
+         public static final String THEME_CUSTOMIZATION_OVERLAY_PACKAGES =
+                 "theme_customization_overlay_packages";
+ 
++        /** Whether new apps in this Android user receive Network by default. @hide */
++        public static final String LENOS_ALLOW_NEW_APP_NETWORK = "lenos_allow_new_app_network";
++
+         /**
+          * Indicates whether the nav bar is forced to always be visible, even in immersive mode.
+          * <p>Type: int (0 for false, 1 for true)
+@@ -15589,6 +15592,9 @@ public final class Settings {
+         @Readable
+         public static final String NTP_SERVER = "ntp_server";
+ 
++        /** Whether the device may contact network time servers. @hide */
++        public static final String LENOS_NETWORK_TIME_ENABLED = "lenos_network_time_enabled";
++
+         /**
+          * SNTP client config: Timeout to wait for an NTP server response. This setting overrides
+          * the static config.xml configuration when present and valid.
+diff --git a/core/java/android/util/NtpTrustedTime.java b/core/java/android/util/NtpTrustedTime.java
+index 3adbd686cd2c1d0051006b308a9b086215e912cb..ec850c654bb5fcd60f93d9b199a46758dc58b958 100644
+--- a/core/java/android/util/NtpTrustedTime.java
++++ b/core/java/android/util/NtpTrustedTime.java
+@@ -641,6 +641,10 @@ public abstract class NtpTrustedTime implements TrustedTime {
+         @Nullable
+         public NtpConfig getNtpConfigInternal() {
+             final ContentResolver resolver = mContext.getContentResolver();
++            if (Settings.Global.getInt(resolver, Settings.Global.LENOS_NETWORK_TIME_ENABLED, 0)
++                    == 0) {
++                return null;
++            }
+             final Resources res = mContext.getResources();
+ 
+             // The Settings value has priority over static config. Check settings first.
+diff --git a/services/core/java/com/android/server/pm/permission/SpecialRuntimePermUtils.java b/services/core/java/com/android/server/pm/permission/SpecialRuntimePermUtils.java
+index c40ed1b7accbad35105c245fd2bc5f22f9294980..0105b838645ee997f81c049dd3588708328f5ffd 100644
+--- a/services/core/java/com/android/server/pm/permission/SpecialRuntimePermUtils.java
++++ b/services/core/java/com/android/server/pm/permission/SpecialRuntimePermUtils.java
+@@ -26,6 +26,7 @@ import android.content.pm.SrtPermissions;
+ import android.ext.settings.ExtSettings;
+ import android.os.Build;
+ import android.os.Bundle;
++import android.provider.Settings;
+ import android.util.ArraySet;
+ import android.util.EmptyArray;
+ import android.util.Slog;
+@@ -66,6 +67,13 @@ public class SpecialRuntimePermUtils {
+             return false;
+         }
+ 
++        if (Manifest.permission.INTERNET.equals(perm)) {
++            // The caller only consults defaults for new installs; the permission policy
++            // separately evaluates system-app and shared-UID grants.
++            return Settings.Secure.getIntForUser(ctx.getContentResolver(),
++                    Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, 1, userId) != 0;
++        }
++
+         if (Manifest.permission.OTHER_SENSORS.equals(perm)) {
+             if (ActivityManager.getService() == null) {
+                 // a failsafe: should never happen
+diff --git a/services/core/java/com/android/server/timedetector/NetworkTimeUpdateService.java b/services/core/java/com/android/server/timedetector/NetworkTimeUpdateService.java
+index 0893d4b69f10d476b9d5eb002109fce926de9b7b..ec6f72176cbd840497312045dda6b8b86cedb99d 100644
+--- a/services/core/java/com/android/server/timedetector/NetworkTimeUpdateService.java
++++ b/services/core/java/com/android/server/timedetector/NetworkTimeUpdateService.java
+@@ -76,6 +76,9 @@ public class NetworkTimeUpdateService extends Binder {
+     private final NtpTrustedTime mNtpTrustedTime;
+     private final Engine.RefreshCallbacks mRefreshCallbacks;
+     private final Engine mEngine;
++    private final AlarmManager mAlarmManager;
++    private final AlarmManager.OnAlarmListener mOnAlarmListener =
++            new ScheduledRefreshAlarmListener();
+ 
+     // Blocking NTP lookup is done using this handler
+     private final Handler mHandler;
+@@ -111,22 +114,19 @@ public class NetworkTimeUpdateService extends Binder {
+                         tryAgainTimesMax,
+                         mNtpTrustedTime);
+ 
+-        AlarmManager alarmManager = mContext.getSystemService(AlarmManager.class);
++        mAlarmManager = mContext.getSystemService(AlarmManager.class);
+         TimeDetectorInternal timeDetectorInternal =
+                 LocalServices.getService(TimeDetectorInternal.class);
+         mRefreshCallbacks =
+                 new Engine.RefreshCallbacks() {
+-                    private final AlarmManager.OnAlarmListener mOnAlarmListener =
+-                            new ScheduledRefreshAlarmListener();
+-
+                     @Override
+                     public void scheduleNextRefresh(
+                             @ElapsedRealtimeLong long elapsedRealtimeMillis) {
+-                        alarmManager.cancel(mOnAlarmListener);
++                        mAlarmManager.cancel(mOnAlarmListener);
+ 
+                         String alarmTag = "NetworkTimeUpdateService.POLL";
+                         Handler handler = null; // Use the main thread
+-                        alarmManager.set(
++                        mAlarmManager.set(
+                                 AlarmManager.ELAPSED_REALTIME,
+                                 elapsedRealtimeMillis,
+                                 alarmTag,
+@@ -159,6 +159,17 @@ public class NetworkTimeUpdateService extends Binder {
+                 Settings.Global.getUriFor(Settings.Global.AUTO_TIME),
+                 false,
+                 autoTimeSettingObserver);
++        ContentObserver networkTimeObserver = new ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                onPollNetworkTime("network time settings changed");
++            }
++        };
++        resolver.registerContentObserver(
++                Settings.Global.getUriFor(Settings.Global.LENOS_NETWORK_TIME_ENABLED),
++                false, networkTimeObserver);
++        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.NTP_SERVER),
++                false, networkTimeObserver);
+     }
+ 
+     /**
+@@ -208,6 +219,11 @@ public class NetworkTimeUpdateService extends Binder {
+     }
+ 
+     private void onPollNetworkTime(@NonNull String reason) {
++        if (Settings.Global.getInt(mContext.getContentResolver(),
++                Settings.Global.LENOS_NETWORK_TIME_ENABLED, 0) == 0) {
++            mAlarmManager.cancel(mOnAlarmListener);
++            return;
++        }
+         Network network;
+         synchronized (mLock) {
+             network = mDefaultNetwork;

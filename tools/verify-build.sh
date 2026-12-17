@@ -49,10 +49,10 @@ check_any "Seedvault" \
     "$OUT/system/priv-app/Seedvault/Seedvault.apk" \
     "$OUT/system_ext/app/Seedvault/Seedvault.apk" \
     "$OUT/system_ext/priv-app/Seedvault/Seedvault.apk"
-check_any "LenosOpsec" \
-    "$OUT/system/app/LenosOpsec/LenosOpsec.apk" \
-    "$OUT/system/priv-app/LenosOpsec/LenosOpsec.apk" \
-    "$OUT/system_ext/app/LenosOpsec/LenosOpsec.apk"
+check_any "SystemUI" \
+    "$OUT/system/priv-app/SystemUI/SystemUI.apk" \
+    "$OUT/system_ext/priv-app/SystemUI/SystemUI.apk"
+check_file "LenosCleanShare" "$OUT/system/app/LenosCleanShare/LenosCleanShare.apk"
 check_file "system image" "$OUT/system.img"
 check_file "build.prop" "$OUT/system/build.prop"
 

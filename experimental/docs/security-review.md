@@ -6,7 +6,7 @@ while reviewing the patches at source level. A passing test is not a runtime sec
 
 ## Method
 
-* Read every added framework, Settings, SetupWizard, bionic and `LenosOpsec` source file.
+* Reviewed the added framework, Settings, SetupWizard, bionic and OPSEC tool code.
 * Checked exported manifest components, signature/platform permissions and every call that writes a
   setting, system property or AppOp.
 * Checked that the OPSEC app has no `INTERNET` permission and no socket/HTTP code.
@@ -26,7 +26,7 @@ while reviewing the patches at source level. A passing test is not a runtime sec
 | #27 Seedvault | Internal prefix migration can make old backups unreadable by the new app id. | Documented; restore-migration test required. |
 | #28 SetupWizard | Shows a warning when verified boot is not green; does not block setup, unlock, or relock. | Acceptable; first-boot states still need testing. |
 | OPS-1 / OPS-5 | Both are exported share targets. They process only after a user action, cap image count at 20, re-encode images, and never resolve/open links. | Intentional export; no network. |
-| OPS-2 Offline tile | Requires `NETWORK_SETTINGS`, `WRITE_SECURE_SETTINGS` and `BLUETOOTH_PRIVILEGED`; the tile service is protected by `BIND_QUICK_SETTINGS_TILE`. The app is platform-signed. | High privilege is necessary for a radio kill switch; no extra permission beyond that. |
+| OPS-2 Offline tile | Promoted to SystemUI, using its existing privileges and standard airplane-mode checks. | Owner-only, with Quick Settings unlock gating and radio policy checks. |
 | OPS-3 / OPS-4 | Settings writes the secure clipboard setting and the existing `OP_READ_CLIPBOARD` AppOp. OPS-4 cannot override the global Secure Paste policy. | Acceptable; no new AppOp or permission. |
 | HTS-1 thread stacks | The bionic mapping is selected only by the exact read-only property `ro.lenos.hardened_thread_stacks=1`, added by the experimental product fragment (`LENOS_EXPERIMENTAL=1`). `__allocate_thread_mapping` remains unchanged for the absent/false case. The random gap stays `PROT_NONE`; `pthread_internal_t` is in its own page. The main thread and existing threads keep their old layout. | Stable/default build keeps the stock mapping; source-level tests pass. Full bionic build, boot, thread stress and app compatibility required. |
 | HTS-1 and MTE stack | Bionic's existing `__pthread_internal_remap_stack_with_mte` remaps the whole `mmap_base_unguarded` range for existing threads. If stack MTE is activated after hardened threads exist, that remap may make the random gap writable for those threads. HTS-1 does not enable MTE, and the target build does not claim MTE support. | Documented limitation; do not combine with stack MTE without a follow-up bionic change and validation. |

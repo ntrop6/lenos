@@ -38,7 +38,7 @@ class TestVerificationScripts(unittest.TestCase):
 
     def test_build_script_checks_expected_artifacts(self):
         body = (VENDOR / "tools" / "verify-build.sh").read_text(encoding="utf-8")
-        for needle in ("framework.jar", "Settings/Settings.apk", "LenosOpsec",
+        for needle in ("framework.jar", "Settings/Settings.apk", "LenosCleanShare", "SystemUI",
                        "Seedvault", "system.img"):
             self.assertIn(needle, body)
 

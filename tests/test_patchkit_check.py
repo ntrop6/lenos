@@ -129,6 +129,32 @@ class TestCumulativeCheck(unittest.TestCase):
             self.run_check()
         self.assertIn("partially applied", str(caught.exception))
 
+    def test_guided_stack_can_continue_after_stable_is_prepared(self):
+        stable = self.patch_root / "test_project"
+        extra = self.root / "optional" / "test_project"
+        extra.mkdir(parents=True)
+        (stable / "0002-second.patch").rename(extra / "0002-second.patch")
+        (stable / "series").write_text("0001-first.patch\n")
+        (extra / "series").write_text("0002-second.patch\n")
+        self.tool.STABLE_PATCH_ROOT = self.patch_root
+        git(self.project, "apply", str(stable / "0001-first.patch"))
+        values = self.project / "values.txt"
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.tool.prepare_stack(self.root / "tree", ["test/project"], extra.parent, apply=False)
+            self.assertEqual(values.read_text(), "ONE\ntwo\nthree\n")
+            self.tool.prepare_stack(self.root / "tree", ["test/project"], extra.parent, apply=True)
+            self.tool.prepare_stack(self.root / "tree", ["test/project"], extra.parent, apply=True)
+        self.assertEqual(values.read_text(), "ONE\nTWO\nthree\n")
+
+    def test_guided_stack_leaves_earlier_projects_alone_on_preflight_failure(self):
+        self.tool.STABLE_PATCH_ROOT = self.patch_root
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            self.tool.prepare_stack(
+                self.root / "tree", ["test/project", "missing/project"], self.patch_root, apply=True
+            )
+        self.assertEqual((self.project / "values.txt").read_text(), "one\ntwo\nthree\n")
+
 
 if __name__ == "__main__":
     unittest.main()

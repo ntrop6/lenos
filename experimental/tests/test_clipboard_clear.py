@@ -9,18 +9,16 @@ from __future__ import annotations
 
 import unittest
 
-from harness import PATCH_ROOT, LenosPatchTest, VENDOR, patch_paths
+from harness import STABLE_PATCH_ROOT, LenosPatchTest, patch_paths
 
-FWB_PATCH = "0004-clipboard-clear-on-screen-off.patch"
-SETTINGS_PATCH = "0003-clipboard-privacy.patch"
+FWB_PATCH = "0033-lenos-screen-off-clipboard.patch"
 
 
 class TestClipboardClearFramework(LenosPatchTest):
     PROJECT = "frameworks/base"
-    PATCHES = [FWB_PATCH]
 
     def test_patch_scope(self):
-        patch = PATCH_ROOT / "frameworks_base" / FWB_PATCH
+        patch = STABLE_PATCH_ROOT / "frameworks_base" / FWB_PATCH
         self.assertEqual(
             sorted(patch_paths(patch)),
             sorted([
@@ -50,8 +48,8 @@ class TestClipboardClearFramework(LenosPatchTest):
             "mScreenOffReceiver",
             "Context.RECEIVER_NOT_EXPORTED",
             "clearClipboardsOnScreenOff()",
-            "setPrimaryClipInternalLocked(null",
-            "UserHandle.getUid(userId, android.os.Process.SYSTEM_UID)",
+            "setPrimaryClipInternalLocked(clipboard, null,",
+            "UserHandle.getUid(userId, Process.SYSTEM_UID)",
             "clipboard.primaryClip == null",
         )
         self.assert_contains(
@@ -68,7 +66,6 @@ class TestClipboardClearFramework(LenosPatchTest):
 
 class TestClipboardClearSettings(LenosPatchTest):
     PROJECT = "packages/apps/Settings"
-    PATCHES = [SETTINGS_PATCH]
 
     def test_toggle_is_exposed(self):
         self.assert_contains(

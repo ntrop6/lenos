@@ -13,24 +13,23 @@ approval.
    LENOS_EXPERIMENTAL=1 ./lenos-1.0-shizuku.sh apply
    ```
 
-   This applies `patches/` then `patches-experimental/`, installs
-   `experimental/app/LenosOpsec` into the build tree, adds the HTS-1 property,
-   and exports the flag. For a manual `mka` invocation, pass
+   This applies `patches/` then `patches-experimental/`, installs the build
+   inputs, and exports the flag. For a manual `mka` invocation, pass
    `LENOS_EXPERIMENTAL=1` yourself.
-2. Build the full `asteroids` product. `config/lenos-experimental.mk` adds `LenosOpsec` to
-   `PRODUCT_PACKAGES` only under that flag; confirm it is in the build graph:
+2. Build the full `asteroids` product. Confirm SystemUI and the stable Clean Share app are present:
    ```bash
-   adb shell pm path org.lenos.opsec
+   adb shell pm path com.android.systemui
+   adb shell pm path org.lenos.cleanshare
    adb shell cmd package resolve-activity --brief \
        -a android.intent.action.SEND -t image/jpeg
    ```
-3. Confirm `PackageVerityExt`, `ClipboardPrivacySettings`, `NativeDebuggingBlock` and `LenosOpsec`
+3. Confirm `PackageVerityExt`, `ClipboardPrivacySettings`, `NativeDebuggingBlock` and `LenosOfflineTile`
    are compiled (inspect the build log for the paths).
 4. Confirm no `neverallow` or hidden-API failure was introduced. The brand-new framework APIs are
-   `@hide`; Settings and `LenosOpsec` are platform apps. The clipboard and native-debugging patches
+   `@hide`; Settings and SystemUI are platform apps. The clipboard and native-debugging patches
    must not require sepolicy changes.
-5. Check the experimental product does not include a browser or network code from `LenosOpsec`:
-   `adb shell dumpsys package org.lenos.opsec | grep -i internet` must be empty.
+5. Check that Clean Share declares no Internet permission:
+   `adb shell dumpsys package org.lenos.cleanshare | grep -i internet` must be empty.
 6. Run the read-only helpers before manual testing:
    ```bash
    OUT="out/target/product/asteroids" tools/verify-build.sh
@@ -124,15 +123,15 @@ device. Use a disposable userdata image or a test device.
 
 ## OPS-2 — Offline tile
 
-1. Add the “Offline” tile from the Quick Settings edit screen; confirm it appears and the icon
-   state reflects airplane mode.
-2. With Wi-Fi and Bluetooth on, tap the tile. All three must turn off; the tile must be active.
-3. Tap again; airplane mode must turn off, and Wi-Fi/Bluetooth must stay off until explicitly
-   re-enabled.
-4. Repeat while a call is active and while the screen is locked; record telephony behavior and any
-   permission denial in logcat.
-5. Confirm no crash when the platform call is denied (revoke `NETWORK_SETTINGS` on a test build or
-   use the fallback path) and that the tile still updates.
+1. In a Stable build, edit Quick Settings as Owner and add **Offline**.
+2. Start with airplane mode off and Wi-Fi and Bluetooth on. Tap the tile.
+   Confirm it becomes active only after airplane mode is on and both radios are reported off.
+3. Tap again and confirm airplane mode turns off. Record the Wi-Fi and Bluetooth states Android
+   restores. With airplane mode still on, re-enable a local radio and confirm the tile becomes inactive.
+4. Repeat with a locked screen, from a secondary user and with a radio restriction set. Verify
+   locked use requires unlocking and restricted use cannot change the radios.
+5. Exercise the stock emergency callback and satellite dialogs where supported. Confirm the tile
+   leaves the radios alone when the stock path blocks the change.
 
 ## OPS-3 — screen-off clipboard wipe
 

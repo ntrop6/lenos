@@ -248,8 +248,23 @@ When a build/device is available:
 
 ## Attribution
 
-No AxionOS source was copied into this slice. The design is an independent
-local implementation of common customization ideas. If a later patch reuses
-Axion code, the file must retain its Apache-2.0 header and the commit must name
-the upstream repository and revision; assets require a separate
-redistribution check.
+The original overlays and Settings panel were implemented locally.
+`patches/packages_apps_Settings/0006-lenos-axion-palette-controls.patch` adapts
+[AxThemePicker’s `ThemeStyle` model](https://github.com/AxionAOSP/android_packages_apps_AxThemePicker/blob/2f79e3bd69cf5f03fc336b9fbb1db3675295b0e8/src/com/android/axion/themepicker/data/model/ThemeStyle.kt)
+under Apache-2.0. It also brings the local preset accent flow to Settings.
+The **Palette style** and **Custom accent color** rows use Android’s own
+Monet engine. They work with Stock or with Ember, Mint, and Mono; switching
+theme packs resets the overrides to the selected pack’s defaults. Clearing
+the accent or resetting the style restores only the relevant values still
+owned by the panel. The AxThemePicker APK, its wallpaper service, and
+Theme Store are not required.
+
+**Axion Theme Studio** takes the port further. `packages_apps_Settings/0008`
+brings over AxThemePicker’s Compose previews for the workspace, calculator,
+and Quick Settings and its Fine Tuning card at the same pinned revision.
+The workspace preview uses sample shapes and the active palette; it does
+not read private wallpaper files. `frameworks_base/0031` ports AxionOS’s
+[SystemUI color hooks](https://github.com/AxionAOSP/android_frameworks_base/commit/53bfd1366a8d527575036d7cf1243f34d6c5119e)
+for fidelity, contrast, and chroma. The Android 17 adaptation retains
+LineageOS’s overlay plumbing and keeps Android’s defaults until the user
+sets a tuning option. Reset removes the three Axion tuning keys.

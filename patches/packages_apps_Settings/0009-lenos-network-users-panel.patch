@@ -1,0 +1,317 @@
+diff --git a/res/values/strings_lenos_privacy.xml b/res/values/strings_lenos_privacy.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..20030892f6b31ef32b376ee890fcb143d9cf840a
+--- /dev/null
++++ b/res/values/strings_lenos_privacy.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="lenos_network_users_title">Network and users</string>
++    <string name="lenos_network_privacy">Network privacy</string>
++    <string name="lenos_network_time">Allow network time requests</string>
++    <string name="lenos_network_time_summary">Contact the configured Internet time server. Turning this off does not turn off time from your mobile network.</string>
++    <string name="lenos_network_time_server">Network time server</string>
++    <string name="lenos_network_time_server_hint">Enter a hostname or an ntp:// server address.</string>
++    <string name="lenos_network_time_server_invalid">Enter a valid time server address.</string>
++    <string name="lenos_network_time_status">Network time sample</string>
++    <string name="lenos_network_time_sample_available">A recent network time sample is available.</string>
++    <string name="lenos_network_time_sample_unavailable">No recent network time sample is available.</string>
++    <string name="lenos_users_and_apps">Users and app access</string>
++    <string name="lenos_allow_new_app_network">Allow network access for new apps</string>
++    <string name="lenos_allow_new_app_network_summary">Default for new apps in this user. Changing it does not change existing permissions or system-app policy.</string>
++    <string name="lenos_create_compartment">Create a compartment</string>
++    <string name="lenos_create_compartment_summary">Create a separate Android user with network access denied for new apps.</string>
++    <string name="lenos_compartment_created">Compartment created. Switch to it from Android user settings.</string>
++    <string name="lenos_compartment_create_failed">Could not create the Android user.</string>
++    <string name="lenos_compartment_exists">A user with that name already exists.</string>
++    <string name="lenos_compartment_policy_failed">User created, but its network default could not be set. Set it in that user before installing apps.</string>
++    <string name="lenos_manage_android_users">Manage Android users</string>
++    <string name="lenos_end_session">End this user session</string>
++    <string name="lenos_end_session_summary">Confirm your screen lock to stop this user and return to Owner. This user will stop receiving notifications.</string>
++    <string name="lenos_end_session_needs_lock">Set a screen lock for this user before ending the session.</string>
++    <string name="lenos_end_session_failed">Could not end this user session.</string>
++    <string-array name="lenos_compartment_names">
++        <item>Personal</item>
++        <item>Google Apps</item>
++        <item>Browsing</item>
++    </string-array>
++</resources>
+diff --git a/res/xml/lenos_privacy_controls.xml b/res/xml/lenos_privacy_controls.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3dbc716942bcfdb43ee3a6e0e4b8ba7b764a2298
+--- /dev/null
++++ b/res/xml/lenos_privacy_controls.xml
+@@ -0,0 +1,49 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:title="@string/lenos_network_users_title">
++    <PreferenceCategory android:title="@string/lenos_network_privacy">
++        <com.android.settings.network.PrivateDnsModeDialogPreference
++            android:key="private_dns_settings"
++            android:title="@string/select_private_dns_configuration_title"
++            android:dialogTitle="@string/select_private_dns_configuration_dialog_title"
++            android:dialogLayout="@layout/private_dns_mode_dialog"
++            android:positiveButtonText="@string/save"
++            android:negativeButtonText="@android:string/cancel" />
++        <Preference android:title="@string/vpn_settings_title">
++            <intent android:action="android.settings.VPN_SETTINGS" />
++        </Preference>
++        <androidx.preference.SwitchPreferenceCompat
++            android:key="network_time"
++            android:title="@string/lenos_network_time"
++            android:summary="@string/lenos_network_time_summary"
++            android:persistent="false" />
++        <EditTextPreference
++            android:key="network_time_server"
++            android:title="@string/lenos_network_time_server"
++            android:dialogMessage="@string/lenos_network_time_server_hint"
++            android:persistent="false" />
++        <Preference
++            android:key="network_time_status"
++            android:title="@string/lenos_network_time_status"
++            android:selectable="false" />
++    </PreferenceCategory>
++    <PreferenceCategory android:title="@string/lenos_users_and_apps">
++        <androidx.preference.SwitchPreferenceCompat
++            android:key="allow_new_app_network"
++            android:title="@string/lenos_allow_new_app_network"
++            android:summary="@string/lenos_allow_new_app_network_summary"
++            android:persistent="false" />
++        <Preference
++            android:key="create_compartment"
++            android:title="@string/lenos_create_compartment"
++            android:summary="@string/lenos_create_compartment_summary" />
++        <Preference android:title="@string/lenos_manage_android_users">
++            <intent android:action="android.settings.USER_SETTINGS" />
++        </Preference>
++        <Preference
++            android:key="end_session"
++            android:title="@string/lenos_end_session"
++            android:summary="@string/lenos_end_session_summary" />
++    </PreferenceCategory>
++</PreferenceScreen>
+diff --git a/res/xml/lenos_settings.xml b/res/xml/lenos_settings.xml
+index e20d192fe1d64862c853c2b08ccf36c4be7e9b8b..4d405d2974f19aacf34167bd5fb4b1340f08a710 100644
+--- a/res/xml/lenos_settings.xml
++++ b/res/xml/lenos_settings.xml
+@@ -191,6 +191,12 @@
+     </PreferenceCategory>
+ 
+     <PreferenceCategory android:title="@string/lenos_privacy_title">
++        <Preference
++            android:key="lenos_network_users"
++            android:title="@string/lenos_network_users_title"
++            android:fragment="com.android.settings.lenos.LenosPrivacyFragment"
++            android:iconSpaceReserved="false" />
++
+         <androidx.preference.SwitchPreferenceCompat
+             android:key="lenos_connectivity_checks"
+             android:title="@string/lenos_connectivity_checks_title"
+diff --git a/src/com/android/settings/lenos/LenosPrivacyFragment.java b/src/com/android/settings/lenos/LenosPrivacyFragment.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f2095890281b1afcfcbd8551baeabf3a48ae1a7
+--- /dev/null
++++ b/src/com/android/settings/lenos/LenosPrivacyFragment.java
+@@ -0,0 +1,200 @@
++/*
++ * SPDX-FileCopyrightText: 2026 lenOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.lenos;
++
++import android.app.Activity;
++import android.app.ActivityManager;
++import android.app.settings.SettingsEnums;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.UserInfo;
++import android.ext.settings.CrossProfileClipboardAccessSettings;
++import android.os.Bundle;
++import android.os.SystemClock;
++import android.os.UserHandle;
++import android.os.UserManager;
++import android.provider.Settings;
++import android.util.NtpTrustedTime;
++import android.widget.Toast;
++
++import androidx.appcompat.app.AlertDialog;
++import androidx.preference.EditTextPreference;
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.network.PrivateDnsPreferenceController;
++import com.android.settings.password.ChooseLockSettingsHelper;
++import com.android.settingslib.core.AbstractPreferenceController;
++import com.android.settingslib.utils.ThreadUtils;
++
++import java.time.DateTimeException;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/** Network controls and full-user compartments backed by Android's existing policies. */
++public final class LenosPrivacyFragment extends DashboardFragment {
++    private static final int CONFIRM_END_SESSION = 47;
++    private static final AtomicBoolean CREATING_USER = new AtomicBoolean();
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.PAGE_UNKNOWN;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return "LenosPrivacy";
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.lenos_privacy_controls;
++    }
++
++    @Override
++    protected List<AbstractPreferenceController> createPreferenceControllers(Context context) {
++        PrivateDnsPreferenceController dns = new PrivateDnsPreferenceController(context);
++        getSettingsLifecycle().addObserver(dns);
++        return List.of(dns);
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        final UserManager users = requireContext().getSystemService(UserManager.class);
++        final SwitchPreferenceCompat network = findPreference("allow_new_app_network");
++        network.setOnPreferenceChangeListener((preference, enabled) ->
++                Settings.Secure.putInt(getContentResolver(),
++                        Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, (boolean) enabled ? 1 : 0));
++
++        final boolean canConfigureTime = users.isAdminUser()
++                && !users.hasUserRestriction(UserManager.DISALLOW_CONFIG_DATE_TIME);
++        final SwitchPreferenceCompat time = findPreference("network_time");
++        final EditTextPreference endpoint = findPreference("network_time_server");
++        time.setEnabled(canConfigureTime);
++        endpoint.setEnabled(canConfigureTime);
++        time.setOnPreferenceChangeListener((preference, enabled) ->
++                Settings.Global.putInt(getContentResolver(),
++                        Settings.Global.LENOS_NETWORK_TIME_ENABLED, (boolean) enabled ? 1 : 0));
++        endpoint.setSummaryProvider(unused -> endpoint.getText());
++        endpoint.setOnPreferenceChangeListener((preference, value) -> {
++            final String input = ((String) value).trim();
++            if (NtpTrustedTime.parseNtpServerSetting(input) == null) {
++                toast(R.string.lenos_network_time_server_invalid);
++                return false;
++            }
++            if (Settings.Global.putString(getContentResolver(), Settings.Global.NTP_SERVER, input)) {
++                endpoint.setText(input);
++            }
++            // Keep the trimmed value above instead of the raw text from the dialog.
++            return false;
++        });
++
++        final Preference create = findPreference("create_compartment");
++        create.setVisible(users.isAdminUser()
++                && !users.hasUserRestriction(UserManager.DISALLOW_ADD_USER));
++        create.setOnPreferenceClickListener(preference -> {
++            chooseCompartment();
++            return true;
++        });
++        final Preference end = findPreference("end_session");
++        end.setVisible(!users.isSystemUser() && !users.isProfile());
++        end.setOnPreferenceClickListener(preference -> {
++            if (!new ChooseLockSettingsHelper.Builder(requireActivity(), this)
++                    .setRequestCode(CONFIRM_END_SESSION)
++                    .setTitle(getText(R.string.lenos_end_session))
++                    .show()) {
++                toast(R.string.lenos_end_session_needs_lock);
++            }
++            return true;
++        });
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        final ContentResolver resolver = getContentResolver();
++        final SwitchPreferenceCompat network = findPreference("allow_new_app_network");
++        network.setChecked(Settings.Secure.getInt(
++                resolver, Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, 1) != 0);
++        final SwitchPreferenceCompat time = findPreference("network_time");
++        time.setChecked(Settings.Global.getInt(
++                resolver, Settings.Global.LENOS_NETWORK_TIME_ENABLED, 0) != 0);
++        final EditTextPreference endpoint = findPreference("network_time_server");
++        endpoint.setText(Settings.Global.getString(resolver, Settings.Global.NTP_SERVER));
++        final Preference sample = findPreference("network_time_status");
++        try {
++            SystemClock.currentNetworkTimeClock().millis();
++            sample.setSummary(R.string.lenos_network_time_sample_available);
++        } catch (DateTimeException e) {
++            sample.setSummary(R.string.lenos_network_time_sample_unavailable);
++        }
++    }
++
++    private void chooseCompartment() {
++        final String[] names = getResources().getStringArray(R.array.lenos_compartment_names);
++        new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.lenos_create_compartment)
++                .setItems(names, (dialog, index) -> createCompartment(names[index]))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private void createCompartment(String name) {
++        if (!CREATING_USER.compareAndSet(false, true)) return;
++        final Context context = requireContext().getApplicationContext();
++        final UserManager users = context.getSystemService(UserManager.class);
++        ThreadUtils.postOnBackgroundThread(() -> {
++            int status = R.string.lenos_compartment_create_failed;
++            try {
++                if (users.getUsers().stream().anyMatch(user -> name.equals(user.name))) {
++                    status = R.string.lenos_compartment_exists;
++                } else {
++                    UserInfo user = users.createUser(name, UserManager.USER_TYPE_FULL_SECONDARY, 0);
++                    if (user != null) {
++                        status = R.string.lenos_compartment_policy_failed;
++                        final ContentResolver resolver = context.getContentResolver();
++                        boolean networkSet = Settings.Secure.putIntForUser(resolver,
++                                Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, 0, user.id);
++                        boolean clipboardSet = Settings.Secure.putIntForUser(resolver,
++                                Settings.Secure.CROSS_PROFILE_CLIPBOARD_ACCESS,
++                                CrossProfileClipboardAccessSettings.BLOCK, user.id);
++                        if (networkSet && clipboardSet) status = R.string.lenos_compartment_created;
++                    }
++                }
++            } catch (RuntimeException ignored) {
++                // The device may be at the user limit or have an admin restriction.
++            } finally {
++                CREATING_USER.set(false);
++            }
++            final int result = status;
++            ThreadUtils.postOnMainThread(() -> toast(result));
++        });
++    }
++
++    @Override
++    public void onActivityResult(int requestCode, int resultCode, Intent data) {
++        super.onActivityResult(requestCode, resultCode, data);
++        if (requestCode != CONFIRM_END_SESSION || resultCode != Activity.RESULT_OK) return;
++        final Context context = requireContext();
++        final UserManager users = context.getSystemService(UserManager.class);
++        if (users.isSystemUser() || users.isProfile()) return;
++        try {
++            if (context.getSystemService(ActivityManager.class)
++                    .logoutUser(UserHandle.myUserId())) return;
++        } catch (UnsupportedOperationException | SecurityException ignored) {
++            // Not every device or user type supports full-user logout.
++        }
++        toast(R.string.lenos_end_session_failed);
++    }
++
++    private void toast(int message) {
++        final Context context = getContext();
++        if (context != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show();
++    }
++}

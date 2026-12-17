@@ -8,6 +8,28 @@ The series was developed against the `6.6/lineage-24.0` device trees in the
 general-purpose patch set for every LineageOS revision: `--check` will stop if
 the surrounding source has drifted.
 
+## Guided setup
+
+After syncing the Android tree as described below, run this from a lenOS
+patchkit checkout **outside** that tree:
+
+```bash
+./lenos-1.0-shizuku.sh setup
+```
+
+Choose **1 Stable**, **2 Sandboxed Google Play**, or **3 Experimental**. Then
+choose **1 Check setup**, **2 Prepare source**, or **3 Prepare and build**,
+and enter the path to your Android checkout. Enter by itself selects the
+displayed default. A build uses Android's normal `lunch` and `m bacon`; it
+does not require the external signing wizard.
+
+The check is read-only. Prepare and build ask for confirmation before
+patching, and can be rerun on the same checkout without resetting it.
+Use a separate checkout per profile. Setup does not sync Android sources,
+replace existing build inputs, sign release OTAs, or interact with a phone.
+For profile 2, sync the pinned projects and set up the build key in
+[Sandboxed Google Play](sandboxed-play.md).
+
 ## 1. Get a compatible tree
 
 Follow the normal LineageOS build setup for your host, using the
@@ -68,6 +90,10 @@ LineageOS build.
 
 ## Experimental series
 
+For the separate opt-in build with GrapheneOS’s compatibility layer,
+see [Sandboxed Google Play](sandboxed-play.md). It is independent of the
+experimental series described below.
+
 The experimental work is a second series applied only after the default one.
 It is not part of a normal build. Read
 [`experimental.md`](experimental.md) for the full apply/reset contract.
@@ -79,33 +105,27 @@ python3 vendor/lenos/tools/lenos-patch.py --tree . --experimental --check
 python3 vendor/lenos/tools/lenos-patch.py --tree . --experimental --apply
 ```
 
-The experimental product fragment adds `LenosOpsec`, but its source lives
-outside the normal app directory. Copy it in before building:
+Build with the same experimental flag:
 
 ```bash
-cp -a vendor/lenos/experimental/app/LenosOpsec vendor/lenos/app/
 LENOS_EXPERIMENTAL=1 mka bacon
 ```
 
-To switch back, remove the copied app and reset the experimental series before
-resetting the default series:
+To switch back, reset the experimental series before resetting the default series:
 
 ```bash
-rm -rf vendor/lenos/app/LenosOpsec
 python3 vendor/lenos/tools/lenos-patch.py --tree . --experimental --reset
 python3 vendor/lenos/tools/lenos-patch.py --tree . --reset
 ```
 
 If the patchkit is not inside the build tree, copy `config/`, `app/`, and
-`rro/` into `$SRC/vendor/lenos/` before building. For an experimental
-build also copy `experimental/app/LenosOpsec` into
-`$SRC/vendor/lenos/app/`.
+`rro/` into `$SRC/vendor/lenos/` before building.
 
-## Optional helper
+## Legacy build and signed packaging commands
 
-`lenos-1.0-shizuku.sh` is a wrapper used for one local build/signing setup. It
-is not needed to build lenOS and it has extra dependencies (the LineageOS
-signing wizard, avbroot 3.33.0+ for packaging, and a key directory). The wrapper
+The explicit `doctor`, `apply`, `build`, and `package` commands retain the
+original build/signing workflow. They use the LineageOS signing wizard,
+avbroot 3.33.0+ for packaging, and a key directory. The wrapper
 pins the exact external wizard it was audited with by SHA-256; set
 `LENOS_WIZARD_SHA256` only for a different copy you have reviewed yourself.
 `package` verifies the input OTA against your `ota.crt`/`avb_pkmd.bin`, and both
@@ -120,7 +140,7 @@ LENOS_SOURCE=$HOME/lineage ~/lenos/lenos-1.0-shizuku.sh apply
 LENOS_SOURCE=$HOME/lineage ~/lenos/lenos-1.0-shizuku.sh build
 ```
 
-The wrapper replaces `$LENOS_SOURCE/vendor/lenos` with its build inputs during
+The legacy `apply` command replaces `$LENOS_SOURCE/vendor/lenos` with its build inputs during
 `apply`, so do not run it from a checkout that lives inside the build tree.
 Use the manual path above in that case.
 

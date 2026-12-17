@@ -1,0 +1,72 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 9a341d4608aedc120c8eaa9e8ef66aea7ba527ad..968a4e45130d7ed0ae517ae78979de515c089944 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -158,6 +158,8 @@
+     <uses-permission android:name="android.permission.CONTROL_SIM_AUTO_PIN_MANAGEMENT" />
+     <uses-permission android:name="android.permission.MANAGE_COMPUTER_CONTROL_CONSENT" />
+ 
++    <uses-permission android:name="app.grapheneos.gmscompat.SHOW_UI" />
++
+     <application
+             android:name=".SettingsApplication"
+             android:label="@string/settings_label"
+diff --git a/res/values/strings_lenos.xml b/res/values/strings_lenos.xml
+index 5ec2c659953a3ca526e876d816c5564e01f2b1ac..8ccb0dc97aa0c3e7c07247ae0606311bc35beb61 100644
+--- a/res/values/strings_lenos.xml
++++ b/res/values/strings_lenos.xml
+@@ -4,6 +4,8 @@
+   SPDX-License-Identifier: Apache-2.0
+ -->
+ <resources>
++    <string name="lenos_sandboxed_play_title">Sandboxed Google Play</string>
++    <string name="lenos_sandboxed_play_summary">Manage Google Play services in this Android user</string>
+     <string name="lenos_axion_theme_studio">Axion Theme Studio</string>
+     <string name="lenos_axion_theme_studio_summary">Preview the active colors and fine-tune the palette</string>
+     <string name="lenos_axion_reset_tuning">Reset fine tuning</string>
+diff --git a/res/xml/lenos_settings.xml b/res/xml/lenos_settings.xml
+index 4d405d2974f19aacf34167bd5fb4b1340f08a710..68929e8fd50bc9e3a21da300f8318dcacb2607d3 100644
+--- a/res/xml/lenos_settings.xml
++++ b/res/xml/lenos_settings.xml
+@@ -197,6 +197,13 @@
+             android:fragment="com.android.settings.lenos.LenosPrivacyFragment"
+             android:iconSpaceReserved="false" />
+ 
++        <Preference
++            android:key="lenos_sandboxed_play"
++            android:title="@string/lenos_sandboxed_play_title"
++            android:summary="@string/lenos_sandboxed_play_summary"
++            android:persistent="false"
++            android:iconSpaceReserved="false" />
++
+         <androidx.preference.SwitchPreferenceCompat
+             android:key="lenos_connectivity_checks"
+             android:title="@string/lenos_connectivity_checks_title"
+diff --git a/src/com/android/settings/lenos/LenosSettingsFragment.java b/src/com/android/settings/lenos/LenosSettingsFragment.java
+index 429edc1f92c0f023651a278c25f1b6852d54e8b0..775e1ff3734b7d114d205d2b0873bacc6227894d 100644
+--- a/src/com/android/settings/lenos/LenosSettingsFragment.java
++++ b/src/com/android/settings/lenos/LenosSettingsFragment.java
+@@ -12,6 +12,7 @@ import android.content.Intent;
+ import android.content.SharedPreferences;
+ import android.content.om.OverlayInfo;
+ import android.content.om.OverlayManager;
++import android.content.pm.PackageManager;
+ import android.database.Cursor;
+ import android.net.Uri;
+ import android.os.Bundle;
+@@ -1451,6 +1452,15 @@ public class LenosSettingsFragment extends SettingsPreferenceFragment {
+     // ---------------------------------------------------------------------
+ 
+     private void configurePrivacyPreferences() {
++        Preference play = findPreference("lenos_sandboxed_play");
++        Intent playSettings = new Intent("app.grapheneos.gmscompat.SETTINGS_LINK")
++                .setPackage("app.grapheneos.gmscompat");
++        boolean hasPlaySettings = requireContext().getPackageManager().resolveActivity(playSettings,
++                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY) != null;
++        play.setVisible(hasPlaySettings);
++        if (hasPlaySettings) {
++            play.setOnPreferenceClickListener(unused -> tryStartActivity(playSettings));
++        }
+         SwitchPreferenceCompat checks = findPreference(KEY_CONNECTIVITY_CHECKS);
+         UserManager users = requireContext().getSystemService(UserManager.class);
+         checks.setEnabled(users != null && users.isAdminUser());
