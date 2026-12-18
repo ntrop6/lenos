@@ -1,0 +1,268 @@
+diff --git a/core/java/android/net/IVpnManager.aidl b/core/java/android/net/IVpnManager.aidl
+index 9f120e6..7bb3be3 100644
+--- a/core/java/android/net/IVpnManager.aidl
++++ b/core/java/android/net/IVpnManager.aidl
+@@ -70,4 +70,6 @@ interface IVpnManager {
+     /** General system APIs */
+     VpnConfig getVpnConfig(int userId);
+     void factoryReset();
++
++    @nullable String[] getVpnDisconnectAppLabels(int userId, boolean removesLockdown);
+ }
+diff --git a/core/java/android/net/VpnManager.java b/core/java/android/net/VpnManager.java
+index b6e5a32..0e7dc70 100644
+--- a/core/java/android/net/VpnManager.java
++++ b/core/java/android/net/VpnManager.java
+@@ -475,6 +475,16 @@ public class VpnManager {
+         }
+     }
+ 
++    /** @hide */
++    @Nullable
++    public String[] getVpnDisconnectAppLabels(@UserIdInt int userId, boolean removesLockdown) {
++        try {
++            return mService.getVpnDisconnectAppLabels(userId, removesLockdown);
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++    }
++
+     /**
+      * Retrieve the VpnProfileState for the profile provisioned by the calling package.
+      *
+diff --git a/core/java/com/android/internal/net/VpnConfig.java b/core/java/com/android/internal/net/VpnConfig.java
+index 2784da0..c401f15 100644
+--- a/core/java/com/android/internal/net/VpnConfig.java
++++ b/core/java/com/android/internal/net/VpnConfig.java
+@@ -30,6 +30,7 @@ import android.net.LinkAddress;
+ import android.net.Network;
+ import android.net.ProxyInfo;
+ import android.net.RouteInfo;
++import android.net.VpnManager;
+ import android.os.Parcel;
+ import android.os.Parcelable;
+ import android.os.UserHandle;
+@@ -62,7 +63,7 @@ public class VpnConfig implements Parcelable {
+         return intent;
+     }
+ 
+-    /** NOTE: This should only be used for legacy VPN. */
++    /** Opens the platform management dialog for the active VPN. */
+     public static PendingIntent getIntentForStatusPanel(Context context) {
+         Intent intent = new Intent();
+         intent.setClassName(DIALOGS_PACKAGE, DIALOGS_PACKAGE + ".ManageDialog");
+@@ -72,6 +73,24 @@ public class VpnConfig implements Parcelable {
+                 PendingIntent.FLAG_IMMUTABLE, null /* options */, UserHandle.CURRENT);
+     }
+ 
++    public static String getDisconnectWarning(Context context, int userId, boolean removesLockdown) {
++        final String[] labels;
++        try {
++            labels = context.getSystemService(VpnManager.class)
++                    .getVpnDisconnectAppLabels(userId, removesLockdown);
++        } catch (RuntimeException e) {
++            return context.getString(com.android.internal.R.string.lenos_vpn_disconnect_unknown);
++        }
++        if (labels == null) {
++            return context.getString(com.android.internal.R.string.lenos_vpn_disconnect_unknown);
++        }
++        if (labels.length == 0) {
++            return context.getString(com.android.internal.R.string.lenos_vpn_disconnect_no_apps);
++        }
++        return context.getString(com.android.internal.R.string.lenos_vpn_disconnect_apps,
++                String.join("\n", labels));
++    }
++
+     public static CharSequence getVpnLabel(Context context, String packageName)
+             throws NameNotFoundException {
+         PackageManager pm = context.getPackageManager();
+diff --git a/core/res/res/values/strings_lenos_vpn_disconnect.xml b/core/res/res/values/strings_lenos_vpn_disconnect.xml
+new file mode 100644
+index 0000000..843a2fc
+--- /dev/null
++++ b/core/res/res/values/strings_lenos_vpn_disconnect.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="lenos_vpn_disconnect_apps">These apps in this user could connect directly and expose your public IP after disconnecting:\n\n%1$s</string>
++    <string name="lenos_vpn_disconnect_no_apps">No apps in this user were identified as gaining direct access after disconnecting.</string>
++    <string name="lenos_vpn_disconnect_unknown">Could not check which apps may gain direct access. Disconnecting may expose your public IP.</string>
++</resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6..3e01be7 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -15,6 +15,9 @@
+ */
+ -->
+ <resources>
++  <java-symbol type="string" name="lenos_vpn_disconnect_apps" />
++  <java-symbol type="string" name="lenos_vpn_disconnect_no_apps" />
++  <java-symbol type="string" name="lenos_vpn_disconnect_unknown" />
+   <!-- Private symbols that we need to reference from framework code.  See
+        frameworks/base/core/res/MakeJavaSymbols.sed for how to easily generate
+        this.
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/VpnTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/VpnTile.java
+index 02df9bd..85f4c54 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/VpnTile.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/VpnTile.java
+@@ -139,7 +139,8 @@ public class VpnTile extends QSTileImpl<BooleanState> {
+             return;
+         }
+         if (mController.isVpnEnabled()) {
+-            mController.disconnectPrimaryVpn();
++            mActivityStarter.postStartActivityDismissingKeyguard(
++                    VpnConfig.getIntentForStatusPanel(mContext));
+             return;
+         }
+         final List<VpnProfile> profiles = mController.getConfiguredLegacyVpns();
+diff --git a/packages/VpnDialogs/res/layout/manage.xml b/packages/VpnDialogs/res/layout/manage.xml
+index d0b14b3..c942a95 100644
+--- a/packages/VpnDialogs/res/layout/manage.xml
++++ b/packages/VpnDialogs/res/layout/manage.xml
+@@ -42,5 +42,14 @@
+         <TextView android:id="@+id/data_received" style="@style/value"/>
+     </TableRow>
+ 
+-</TableLayout>
++    <ScrollView android:layout_width="match_parent"
++            android:layout_height="160dp"
++            android:layout_marginTop="16dp"
++            android:fillViewport="true">
++        <TextView android:id="@+id/disconnect_warning"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:textAppearance="?android:attr/textAppearanceSmall" />
++    </ScrollView>
+ 
++</TableLayout>
+diff --git a/packages/VpnDialogs/src/com/android/vpndialogs/ManageDialog.java b/packages/VpnDialogs/src/com/android/vpndialogs/ManageDialog.java
+index 67a7d12..a49449b 100644
+--- a/packages/VpnDialogs/src/com/android/vpndialogs/ManageDialog.java
++++ b/packages/VpnDialogs/src/com/android/vpndialogs/ManageDialog.java
+@@ -66,6 +66,9 @@ public class ManageDialog extends AlertActivity implements
+             }
+ 
+             View view = View.inflate(this, R.layout.manage, null);
++            ((TextView) view.findViewById(R.id.disconnect_warning)).setText(
++                    VpnConfig.getDisconnectWarning(this, UserHandle.myUserId(),
++                            /* removesLockdown= */ false));
+             if (mConfig.session != null) {
+                 ((TextView) view.findViewById(R.id.session)).setText(mConfig.session);
+             }
+diff --git a/services/core/java/com/android/server/VpnManagerService.java b/services/core/java/com/android/server/VpnManagerService.java
+index 6d3bb64..b4dc5b8 100644
+--- a/services/core/java/com/android/server/VpnManagerService.java
++++ b/services/core/java/com/android/server/VpnManagerService.java
+@@ -30,6 +30,7 @@ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
++import android.content.pm.ApplicationInfo;
+ import android.content.pm.PackageManager;
+ import android.content.pm.PackageManager.NameNotFoundException;
+ import android.content.pm.UserInfo;
+@@ -56,6 +57,7 @@ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.security.Credentials;
+ import android.text.TextUtils;
++import android.util.ArraySet;
+ import android.util.Log;
+ import android.util.SparseArray;
+ 
+@@ -75,6 +77,7 @@ import java.util.ArrayList;
+ import java.io.FileDescriptor;
+ import java.io.PrintWriter;
+ import java.util.List;
++import java.util.Set;
+ 
+ /**
+  * Service that tracks and manages VPNs, and backs the VpnService and VpnManager APIs.
+@@ -497,6 +500,49 @@ public class VpnManagerService extends IVpnManager.Stub {
+         }
+     }
+ 
++    @Override
++    @Nullable
++    public String[] getVpnDisconnectAppLabels(int userId, boolean removesLockdown) {
++        enforceAnyPermissionOf(mContext, android.Manifest.permission.NETWORK_SETTINGS,
++                android.Manifest.permission.CONTROL_VPN);
++        enforceCrossUserPermission(userId);
++        final Vpn vpn;
++        synchronized (mVpns) {
++            vpn = mVpns.get(userId);
++        }
++        if (vpn == null) return null;
++
++        final long token = Binder.clearCallingIdentity();
++        try {
++            final PackageManager pm = mContext.createContextAsUser(UserHandle.of(userId), 0)
++                    .getPackageManager();
++            final List<ApplicationInfo> apps = new ArrayList<>();
++            final Set<Integer> uids = new ArraySet<>();
++            for (ApplicationInfo app : pm.getInstalledApplications(0)) {
++                if (!app.enabled || pm.checkPermission(android.Manifest.permission.INTERNET,
++                        app.packageName) != PackageManager.PERMISSION_GRANTED) {
++                    continue;
++                }
++                apps.add(app);
++                uids.add(app.uid);
++            }
++            final Set<Integer> exposed = vpn.getDisconnectExposedUids(uids, removesLockdown);
++            if (exposed == null) return null;
++            final List<String> labels = new ArrayList<>();
++            for (ApplicationInfo app : apps) {
++                if (exposed.contains(app.uid)) {
++                    labels.add(app.loadSafeLabel(pm, 500, ApplicationInfo.SAFE_LABEL_FLAG_TRIM
++                            | ApplicationInfo.SAFE_LABEL_FLAG_FIRST_LINE)
++                            + " (" + app.packageName + ")");
++                }
++            }
++            labels.sort(String.CASE_INSENSITIVE_ORDER);
++            return labels.toArray(new String[0]);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
+     private boolean isLockdownVpnEnabled() {
+         return mVpnProfileStore.get(Credentials.LOCKDOWN_VPN) != null;
+     }
+diff --git a/services/core/java/com/android/server/connectivity/Vpn.java b/services/core/java/com/android/server/connectivity/Vpn.java
+index e01960a..3373018 100644
+--- a/services/core/java/com/android/server/connectivity/Vpn.java
++++ b/services/core/java/com/android/server/connectivity/Vpn.java
+@@ -2374,6 +2374,32 @@ public class Vpn {
+         return false;
+     }
+ 
++    /** UIDs whose access can change from this VPN or its lockdown to a direct route. */
++    @Nullable
++    public synchronized Set<Integer> getDisconnectExposedUids(Set<Integer> uids,
++            boolean removesLockdown) {
++        if (!isRunningLocked() && (!removesLockdown || mBlockedUidsAsToldToConnectivity.isEmpty())) {
++            return null;
++        }
++
++        final Set<Integer> exposed = new ArraySet<>();
++        for (int uid : uids) {
++            if (uid == mOwnerUID) continue; // The VPN owner can already use the underlying network.
++
++            boolean blocked = false;
++            for (UidRangeParcel range : mBlockedUidsAsToldToConnectivity) {
++                if (uid >= range.start && uid <= range.stop) {
++                    blocked = true;
++                    break;
++                }
++            }
++            if (blocked ? removesLockdown : appliesToUid(uid)) {
++                exposed.add(uid);
++            }
++        }
++        return exposed;
++    }
++
+     /**
+      * Gets the currently running VPN type
+      *

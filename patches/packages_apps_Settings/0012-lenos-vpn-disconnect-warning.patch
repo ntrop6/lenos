@@ -1,0 +1,92 @@
+diff --git a/src/com/android/settings/vpn2/AppDialog.java b/src/com/android/settings/vpn2/AppDialog.java
+index b122999..8f7b4ae 100644
+--- a/src/com/android/settings/vpn2/AppDialog.java
++++ b/src/com/android/settings/vpn2/AppDialog.java
+@@ -40,13 +40,16 @@ class AppDialog extends AlertDialog implements DialogInterface.OnClickListener {
+     private final Listener mListener;
+     private final PackageInfo mPackageInfo;
+     private final String mLabel;
++    private final String mDisconnectWarning;
+ 
+-    AppDialog(Context context, Listener listener, PackageInfo pkgInfo, String label) {
++    AppDialog(Context context, Listener listener, PackageInfo pkgInfo, String label,
++            String disconnectWarning) {
+         super(context);
+ 
+         mListener = listener;
+         mPackageInfo = pkgInfo;
+         mLabel = label;
++        mDisconnectWarning = disconnectWarning;
+     }
+ 
+     public final PackageInfo getPackageInfo() {
+@@ -56,7 +59,9 @@ class AppDialog extends AlertDialog implements DialogInterface.OnClickListener {
+     @Override
+     protected void onCreate(Bundle savedState) {
+         setTitle(mLabel);
+-        setMessage(getContext().getString(R.string.vpn_version_info, mPackageInfo.versionName));
++        final String version = getContext().getString(R.string.vpn_version_info,
++                mPackageInfo.versionName);
++        setMessage(mDisconnectWarning == null ? version : version + "\n\n" + mDisconnectWarning);
+ 
+         createButtons();
+         super.onCreate(savedState);
+diff --git a/src/com/android/settings/vpn2/AppDialogFragment.java b/src/com/android/settings/vpn2/AppDialogFragment.java
+index b5623fd..1409afe 100644
+--- a/src/com/android/settings/vpn2/AppDialogFragment.java
++++ b/src/com/android/settings/vpn2/AppDialogFragment.java
+@@ -109,12 +109,23 @@ public class AppDialogFragment extends InstrumentedDialogFragment implements App
+         boolean connected = args.getBoolean(ARG_CONNECTED);
+ 
+         if (managing) {
+-            return new AppDialog(getActivity(), this, mPackageInfo, label);
++            final int userId = getUserId();
++            final boolean affectsVpn =
++                    mPackageInfo.packageName.equals(VpnUtils.getConnectedPackage(mVpnManager, userId))
++                    || mPackageInfo.packageName.equals(
++                            mVpnManager.getAlwaysOnVpnPackageForUser(userId));
++            final String warning = affectsVpn && !isUiRestricted()
++                    ? VpnConfig.getDisconnectWarning(getActivity(), userId, /* removesLockdown= */ true)
++                    : null;
++            return new AppDialog(getActivity(), this, mPackageInfo, label, warning);
+         } else {
+             // Build an AlertDialog with an option to disconnect.
+             AlertDialog.Builder dlog = new AlertDialog.Builder(getActivity())
+                     .setTitle(label)
+-                    .setMessage(getActivity().getString(R.string.vpn_disconnect_confirm))
++                    .setMessage(connected
++                            ? VpnConfig.getDisconnectWarning(getActivity(), getUserId(),
++                                    /* removesLockdown= */ true)
++                            : getActivity().getString(R.string.vpn_disconnect_confirm))
+                     .setNegativeButton(getActivity().getString(R.string.vpn_cancel), null);
+ 
+             if (connected && !isUiRestricted()) {
+diff --git a/src/com/android/settings/vpn2/ConfigDialogFragment.java b/src/com/android/settings/vpn2/ConfigDialogFragment.java
+index 402c4db..2543433 100644
+--- a/src/com/android/settings/vpn2/ConfigDialogFragment.java
++++ b/src/com/android/settings/vpn2/ConfigDialogFragment.java
+@@ -33,6 +33,7 @@ import android.widget.Toast;
+ import androidx.appcompat.app.AlertDialog;
+ 
+ import com.android.internal.net.LegacyVpnInfo;
++import com.android.internal.net.VpnConfig;
+ import com.android.internal.net.VpnProfile;
+ import com.android.settings.R;
+ import com.android.settings.core.instrumentation.InstrumentedDialogFragment;
+@@ -87,7 +88,15 @@ public class ConfigDialogFragment extends InstrumentedDialogFragment implements
+         boolean editing = args.getBoolean(ARG_EDITING);
+         boolean exists = args.getBoolean(ARG_EXISTS);
+ 
+-        final Dialog dialog = new ConfigDialog(getActivity(), this, profile, editing, exists);
++        final ConfigDialog dialog = new ConfigDialog(getActivity(), this, profile, editing, exists);
++        try {
++            if (isConnected(profile)) {
++                dialog.setMessage(VpnConfig.getDisconnectWarning(mContext, UserHandle.myUserId(),
++                        /* removesLockdown= */ true));
++            }
++        } catch (RemoteException e) {
++            Log.w(TAG, "Failed to get legacy VPN state", e);
++        }
+         dialog.setOnShowListener(this);
+         return dialog;
+     }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Private app data</string>
+    <string name="intro">App reads of contacts, calendar, call history and other apps’ clipboard contents are restricted by default. Choose an app to allow real data. Android permissions and existing privacy controls still apply. System apps and your active keyboard’s clipboard access follow the platform rules.</string>
+    <string name="loading">Loading apps…</string>
+    <string name="empty">No user-installed apps in this profile.</string>
+    <string name="allow_for_app">Allow real data for:\n%1$s</string>
+    <string name="contacts">Contacts</string>
+    <string name="calendar">Calendar</string>
+    <string name="call_history">Call history</string>
+    <string name="clipboard">Clipboard from other apps</string>
+    <string name="save_failed">Could not save. The app may have been removed or reinstalled.</string>
+    <string name="load_failed">Could not load the app’s privacy settings.</string>
+    <string name="save">Save</string>
+    <string name="app_row">%1$s\n%2$s</string>
+</resources>

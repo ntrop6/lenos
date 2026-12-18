@@ -8,3 +8,6 @@
 0008-lenos-axion-theme-studio.patch
 0009-lenos-network-users-panel.patch
 0010-lenos-clipboard-privacy.patch
+0011-lenos-private-app-data-entry.patch
+0012-lenos-vpn-disconnect-warning.patch
+0013-lenos-zero-cached-processes.patch

@@ -53,6 +53,7 @@ check_any "SystemUI" \
     "$OUT/system/priv-app/SystemUI/SystemUI.apk" \
     "$OUT/system_ext/priv-app/SystemUI/SystemUI.apk"
 check_file "LenosCleanShare" "$OUT/system/app/LenosCleanShare/LenosCleanShare.apk"
+check_file "LenosPrivateData" "$OUT/system/app/LenosPrivateData/LenosPrivateData.apk"
 check_file "system image" "$OUT/system.img"
 check_file "build.prop" "$OUT/system/build.prop"
 

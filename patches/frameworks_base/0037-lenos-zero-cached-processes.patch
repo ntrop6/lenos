@@ -1,0 +1,94 @@
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 090c41d..c25bb86 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -17217,6 +17217,9 @@ public final class Settings {
+         @Readable
+         public static final String ACTIVITY_MANAGER_CONSTANTS = "activity_manager_constants";
+ 
++        /** Whether lenOS keeps zero cached app processes. @hide */
++        public static final String LENOS_ZERO_CACHED_PROCESSES = "lenos_zero_cached_processes";
++
+         /**
+          * Feature flag to enable or disable the activity starts logging feature.
+          * Type: int (0 for false, 1 for true)
+diff --git a/services/core/java/com/android/server/am/ActivityManagerConstants.java b/services/core/java/com/android/server/am/ActivityManagerConstants.java
+index 0a38884..87132f1 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerConstants.java
++++ b/services/core/java/com/android/server/am/ActivityManagerConstants.java
+@@ -889,6 +889,7 @@ final class ActivityManagerConstants extends ContentObserver {
+     private final KeyValueListParser mParser = new KeyValueListParser(',');
+ 
+     private int mOverrideMaxCachedProcesses = -1;
++    private volatile boolean mLenosZeroCachedProcesses;
+     private final int mCustomizedMaxCachedProcesses;
+ 
+     // The maximum number of cached processes we will keep around before killing them.
+@@ -1014,6 +1015,9 @@ final class ActivityManagerConstants extends ContentObserver {
+     private static final Uri FORCE_ENABLE_PSS_PROFILING_URI =
+             Settings.Global.getUriFor(Settings.Global.FORCE_ENABLE_PSS_PROFILING);
+ 
++    private static final Uri LENOS_ZERO_CACHED_PROCESSES_URI =
++            Settings.Global.getUriFor(Settings.Global.LENOS_ZERO_CACHED_PROCESSES);
++
+     /**
+      * The threshold to decide if a given association should be dumped into metrics.
+      */
+@@ -1200,7 +1204,9 @@ final class ActivityManagerConstants extends ContentObserver {
+                         }
+                         switch (name) {
+                             case KEY_MAX_CACHED_PROCESSES:
+-                                updateMaxCachedProcesses();
++                                synchronized (mService.mGlobalLock) {
++                                    updateMaxCachedProcesses();
++                                }
+                                 break;
+                             case KEY_DEFAULT_BACKGROUND_ACTIVITY_STARTS_ENABLED:
+                                 updateBackgroundActivityStarts();
+@@ -1503,6 +1509,7 @@ final class ActivityManagerConstants extends ContentObserver {
+                     false, this);
+         }
+         mResolver.registerContentObserver(FORCE_ENABLE_PSS_PROFILING_URI, false, this);
++        mResolver.registerContentObserver(LENOS_ZERO_CACHED_PROCESSES_URI, false, this);
+         updateConstants();
+         if (mSystemServerAutomaticHeapDumpEnabled) {
+             updateEnableAutomaticSystemServerHeapDumps();
+@@ -1519,6 +1526,7 @@ final class ActivityManagerConstants extends ContentObserver {
+         updateActivityStartsLoggingEnabled();
+         updateForegroundServiceStartsLoggingEnabled();
+         updateForceEnablePssProfiling();
++        updateLenosCachedProcesses();
+         // Read DropboxRateLimiter params from flags.
+         mService.initDropboxRateLimiter();
+     }
+@@ -1579,6 +1587,20 @@ final class ActivityManagerConstants extends ContentObserver {
+             updateEnableAutomaticSystemServerHeapDumps();
+         } else if (FORCE_ENABLE_PSS_PROFILING_URI.equals(uri)) {
+             updateForceEnablePssProfiling();
++        } else if (LENOS_ZERO_CACHED_PROCESSES_URI.equals(uri)) {
++            updateLenosCachedProcesses();
++        }
++    }
++
++    private void updateLenosCachedProcesses() {
++        final boolean zero = Settings.Global.getInt(mResolver,
++                Settings.Global.LENOS_ZERO_CACHED_PROCESSES, 0) == 1;
++        synchronized (mService.mGlobalLock) {
++            if (mLenosZeroCachedProcesses == zero) return;
++            mLenosZeroCachedProcesses = zero;
++            updateMaxCachedProcesses();
++            mService.trimApplicationsLocked(true,
++                    android.app.ActivityManagerInternal.OOM_ADJ_REASON_PROCESS_END);
+         }
+     }
+ 
+@@ -2085,6 +2107,9 @@ final class ActivityManagerConstants extends ContentObserver {
+                     "Unable to parse flag for max_cached_processes: " + maxCachedProcessesFlag, e);
+             CUR_MAX_CACHED_PROCESSES = mCustomizedMaxCachedProcesses;
+         }
++        if (mLenosZeroCachedProcesses) {
++            CUR_MAX_CACHED_PROCESSES = 0;
++        }
+         CUR_MAX_EMPTY_PROCESSES = computeEmptyProcessLimit(CUR_MAX_CACHED_PROCESSES);
+ 
+         final int rawMaxEmptyProcesses = computeEmptyProcessLimit(

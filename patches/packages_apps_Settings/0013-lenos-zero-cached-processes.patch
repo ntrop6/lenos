@@ -1,0 +1,57 @@
+diff --git a/res/values/strings_lenos_privacy.xml b/res/values/strings_lenos_privacy.xml
+index c4bbe5b..9af0540 100644
+--- a/res/values/strings_lenos_privacy.xml
++++ b/res/values/strings_lenos_privacy.xml
+@@ -14,6 +14,8 @@
+     <string name="lenos_network_time_sample_available">A recent network time sample is available.</string>
+     <string name="lenos_network_time_sample_unavailable">No recent network time sample is available.</string>
+     <string name="lenos_users_and_apps">Users and app access</string>
++    <string name="lenos_zero_cached_processes">Keep zero cached app processes</string>
++    <string name="lenos_zero_cached_processes_summary">Applies to all users. Apps may reload more often. Active services and scheduled work can still run.</string>
+     <string name="lenos_allow_new_app_network">Allow network access for new apps</string>
+     <string name="lenos_allow_new_app_network_summary">Default for new apps in this user. Changing it does not change existing permissions or system-app policy.</string>
+     <string name="lenos_create_compartment">Create a compartment</string>
+diff --git a/res/xml/lenos_privacy_controls.xml b/res/xml/lenos_privacy_controls.xml
+index e1a6d77..7543fa9 100644
+--- a/res/xml/lenos_privacy_controls.xml
++++ b/res/xml/lenos_privacy_controls.xml
+@@ -29,6 +29,11 @@
+             android:selectable="false" />
+     </PreferenceCategory>
+     <PreferenceCategory android:title="@string/lenos_users_and_apps">
++        <androidx.preference.SwitchPreferenceCompat
++            android:key="zero_cached_processes"
++            android:title="@string/lenos_zero_cached_processes"
++            android:summary="@string/lenos_zero_cached_processes_summary"
++            android:persistent="false" />
+         <Preference
+             android:title="@string/lenos_private_app_data"
+             android:summary="@string/lenos_private_app_data_summary">
+diff --git a/src/com/android/settings/lenos/LenosPrivacyFragment.java b/src/com/android/settings/lenos/LenosPrivacyFragment.java
+index 0f20958..4cca08c 100644
+--- a/src/com/android/settings/lenos/LenosPrivacyFragment.java
++++ b/src/com/android/settings/lenos/LenosPrivacyFragment.java
+@@ -72,6 +72,13 @@ public final class LenosPrivacyFragment extends DashboardFragment {
+                 Settings.Secure.putInt(getContentResolver(),
+                         Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, (boolean) enabled ? 1 : 0));
+ 
++        final SwitchPreferenceCompat zeroCached = findPreference("zero_cached_processes");
++        zeroCached.setEnabled(users.isAdminUser()
++                && !users.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES));
++        zeroCached.setOnPreferenceChangeListener((preference, enabled) ->
++                Settings.Global.putInt(getContentResolver(),
++                        Settings.Global.LENOS_ZERO_CACHED_PROCESSES, (boolean) enabled ? 1 : 0));
++
+         final boolean canConfigureTime = users.isAdminUser()
+                 && !users.hasUserRestriction(UserManager.DISALLOW_CONFIG_DATE_TIME);
+         final SwitchPreferenceCompat time = findPreference("network_time");
+@@ -122,6 +129,9 @@ public final class LenosPrivacyFragment extends DashboardFragment {
+         final SwitchPreferenceCompat network = findPreference("allow_new_app_network");
+         network.setChecked(Settings.Secure.getInt(
+                 resolver, Settings.Secure.LENOS_ALLOW_NEW_APP_NETWORK, 1) != 0);
++        final SwitchPreferenceCompat zeroCached = findPreference("zero_cached_processes");
++        zeroCached.setChecked(Settings.Global.getInt(
++                resolver, Settings.Global.LENOS_ZERO_CACHED_PROCESSES, 0) == 1);
+         final SwitchPreferenceCompat time = findPreference("network_time");
+         time.setChecked(Settings.Global.getInt(
+                 resolver, Settings.Global.LENOS_NETWORK_TIME_ENABLED, 0) != 0);
