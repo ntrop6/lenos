@@ -1,0 +1,23 @@
+[
+  {
+    "collection": "Privacy", "group": "LenosProbe", "name": "LenosProbe.echo",
+    "author": "lenOS", "minSdk": 37, "enabled": true, "optional": true,
+    "className": "lab.lenos.doppelprobe.Probe", "methodName": "echo",
+    "parameterTypes": ["java.lang.String", "long", "double"], "returnType": "java.lang.String",
+    "luaScript": "function before(h,p) p:setArgument(0,'local') end function after(h,p) p:setResult('masked:' .. p:getResult()) end"
+  },
+  {
+    "collection": "Privacy", "group": "LenosProbe", "name": "LenosProbe.failure",
+    "author": "lenOS", "minSdk": 37, "enabled": true, "optional": true,
+    "className": "lab.lenos.doppelprobe.Probe", "methodName": "failure",
+    "parameterTypes": [], "returnType": "java.lang.String",
+    "luaScript": "function after(h,p) if p:getException() ~= nil then p:setResult('recovered') end end"
+  },
+  {
+    "collection": "Privacy", "group": "LenosProbe", "name": "LenosProbe.nativeIdentifier",
+    "author": "lenOS", "minSdk": 37, "enabled": true, "optional": true,
+    "className": "lab.lenos.doppelprobe.Probe", "methodName": "nativeIdentifier",
+    "parameterTypes": [], "returnType": "java.lang.String",
+    "luaScript": "function before(h,p) p:setResult('skipped') end"
+  }
+]

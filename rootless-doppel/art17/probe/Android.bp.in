@@ -1,0 +1,8 @@
+// Copy this directory into an Android 17 lab tree. Install as a data app.
+android_app {
+    name: "LenosDoppelProbe",
+    srcs: ["Probe.java"],
+    sdk_version: "current",
+    optimize: { enabled: false },
+    dex_preopt: { enabled: false },
+}

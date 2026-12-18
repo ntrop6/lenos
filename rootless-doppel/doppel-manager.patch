@@ -5,7 +5,7 @@ index a27c09f2..9dd97562 100644
 @@ -64,6 +64,10 @@ android {
          testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
      }
- 
+
 +    packaging {
 +        resources.excludes += 'META-INF/xposed/**'
 +    }
@@ -14,12 +14,12 @@ index a27c09f2..9dd97562 100644
          archivesName = "Doppel-v${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
      }
 diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
-index e6a45cb5..4f977f9d 100644
+index e6a45cb5..dd9eabe0 100644
 --- a/app/proguard-rules.pro
 +++ b/app/proguard-rules.pro
 @@ -5,9 +5,7 @@
  -renamesourcefileattribute SourceFile
- 
+
  # Doppel
 -# XLuaModule is the entry point (META-INF/xposed/java_init.list),
  # XHook and XParam are accessed from Lua scripts by reflection
@@ -27,12 +27,17 @@ index e6a45cb5..4f977f9d 100644
  -keep class eu.faircode.xlua.XHook { *; }
  -keep class eu.faircode.xlua.XParam { *; }
  # Readable stack traces in the errors shown by the app, the code is small
-@@ -20,3 +18,12 @@
- 
+@@ -20,3 +18,17 @@
+
  # The libxposed API is provided at runtime
  -dontwarn io.github.libxposed.**
 +
 +# Direct lifecycle and transport entry points used by SettingsProvider.
++-keep public class eu.faircode.xlua.LenosArtBackend {
++    public <init>(java.util.function.Consumer);
++    public void start(android.content.Context);
++    public void accept(...);
++}
 +-keep public class eu.faircode.xlua.LenosDoppelService {
 +    public <init>(android.content.Context, java.lang.String);
 +    public android.os.Bundle call(java.lang.String, android.os.Bundle);
@@ -40,6 +45,40 @@ index e6a45cb5..4f977f9d 100644
 +    public void onUserRemoved(int);
 +    public void onPackageRemoved(java.lang.String, int);
 +}
+diff --git a/app/src/androidTest/java/eu/faircode/xlua/XProviderDataTest.java b/app/src/androidTest/java/eu/faircode/xlua/XProviderDataTest.java
+index 55905aa9..7b19ad68 100644
+--- a/app/src/androidTest/java/eu/faircode/xlua/XProviderDataTest.java
++++ b/app/src/androidTest/java/eu/faircode/xlua/XProviderDataTest.java
+@@ -77,6 +77,29 @@ public class XProviderDataTest {
+         SQLiteDatabase.deleteDatabase(file);
+     }
+
++    @Test public void installDefaultsRespectOptOutReinstallAndProfile() throws Throwable {
++        XHook builtin = XHook.fromJSON(json(Util.COLLECTION_DEFAULT, "Default", "G")
++                .replaceFirst("\\{", "{\"builtin\":true,"));
++        XHook custom = hook("Custom", "G");
++        Map<String, XHook> definitions = hooks(builtin, custom);
++        XProvider.initializeInstall(db, definitions, PKG, UID, 10);
++        assertTrue(assigned(PKG, UID, builtin.getId()));
++        assertFalse(assigned(PKG, UID, custom.getId()));
++        db.write(d -> {
++            d.delete("assignment", null, null);
++            setting(d, 10, Data.GLOBAL, Data.RESTRICT_NEW_APPS, "false");
++            return null;
++        });
++        XProvider.initializeInstall(db, definitions, PKG, UID, 10);
++        assertFalse(assigned(PKG, UID, builtin.getId()));
++        XProvider.initializeInstall(db, definitions, PKG, UID, 20);
++        assertTrue(assigned(PKG, UID, builtin.getId()));
++        int profile = Util.getUserUid(10, UID);
++        XProvider.initializeInstall(db, definitions, PKG, profile, 20);
++        assertFalse(assigned(PKG, profile, builtin.getId()));
++        assertTrue(assigned(PKG, UID, builtin.getId()));
++    }
++
+     // Any app can report, so each report of a call must be of the caller and complete, else none is stored
+     // The reports of a call are Bundles; a list of something else, which any app with assignments can send, is an
+     // invalid call, not an error of the service, also after the binder, which delivers the list parceled
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index d7fb895c..a0198d65 100644
 --- a/app/src/main/AndroidManifest.xml
@@ -56,7 +95,7 @@ index d7fb895c..a0198d65 100644
 @@ -30,21 +30,11 @@
          tools:ignore="DataExtractionRules"
          tools:targetApi="33">
- 
+
 -        <!-- The libxposed service delivers its binder through a provider with this authority. The one of the library
 -             takes it from any app, so ScopeProvider replaces it. Doppel's UI runs after unlock, so it need not start
 -             before, which would run ApplicationEx before credential storage. Not exported: the framework delivers as root
@@ -73,15 +112,215 @@ index d7fb895c..a0198d65 100644
 -            android:authorities="${applicationId}.XposedService"
 -            android:directBootAware="false"
 -            android:exported="false" />
- 
+
          <!-- AppCompat keeps the language chosen in Settings before Android 13, which keeps it itself; never started -->
          <service
+diff --git a/app/src/main/java/eu/faircode/xlua/Data.java b/app/src/main/java/eu/faircode/xlua/Data.java
+index 68d0176c..7bb83a1e 100644
+--- a/app/src/main/java/eu/faircode/xlua/Data.java
++++ b/app/src/main/java/eu/faircode/xlua/Data.java
+@@ -90,7 +90,7 @@ final class Data {
+     // this query refuses it (the error of the settings provider, or a SecurityException).
+     // The engine compares it with isAvailable(version), see XCore.sameVersion.
+     static int getServiceVersion(Context context) {
+-        try (Cursor cursor = query(context, "getServiceVersion", null)) {
++        try (Cursor cursor = query(context, "getServiceVersion", new String[]{context.getPackageName()})) {
+             return (cursor.moveToFirst() ? cursor.getInt(0) : -1);
+         }
+     }
+@@ -414,7 +414,9 @@ final class Data {
+     }
+
+     static boolean getSettingBoolean(Context context, int user, String category, String name) {
+-        return Boolean.parseBoolean(getSetting(context, user, category, name));
++        String value = getSetting(context, user, category, name);
++        return value == null ? GLOBAL.equals(category) && RESTRICT_NEW_APPS.equals(name)
++                : Boolean.parseBoolean(value);
+     }
+
+     // Setting a null value deletes the setting
+diff --git a/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
+new file mode 100644
+index 00000000..93cceead
+--- /dev/null
++++ b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
+@@ -0,0 +1,170 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package eu.faircode.xlua;
++
++import android.content.Context;
++import android.os.Process;
++
++import java.lang.reflect.Executable;
++import java.lang.reflect.Member;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.function.BiConsumer;
++import java.util.function.Consumer;
++
++/** Process-local adapter between the Android interpreter and Doppel's script engine. */
++public final class LenosArtBackend implements XBackend, BiConsumer<Integer, Object[]> {
++    private static final int ARGS = 5;
++    private final Consumer<Executable[]> registrar;
++    private final Map<Executable, Chain> chains = new LinkedHashMap<>();
++    private volatile Chain[] active = {};
++    private boolean collecting = true;
++
++    public LenosArtBackend(Consumer<Executable[]> registrar) {
++        this.registrar = registrar;
++    }
++
++    public void start(Context context) throws Throwable {
++        XCore core = new XCore(this);
++        XCore.Assigned assigned = XCore.assigned(context, context.getPackageName(), Process.myUid());
++        if (assigned == null) return;
++        core.installAll(context, assigned);
++        publish();
++    }
++
++    @Override public String getName() { return "lenOS ART"; }
++    @Override public void log(String message) { }
++    @Override public void log(Throwable ex) { }
++
++    @Override
++    public synchronized void hook(Member member, Callback callback) {
++        if (!(member instanceof Executable) || Modifier.isAbstract(member.getModifiers())) {
++            throw new UnsupportedOperationException("Not an executable target: " + member);
++        }
++        Executable target = (Executable) member;
++        Chain chain = chains.get(target);
++        if (chain != null) {
++            chain.add(callback);
++            return;
++        }
++        chain = new Chain(target);
++        chain.add(callback);
++        chains.put(target, chain);
++        if (!collecting) {
++            try {
++                register(List.of(chain));
++            } catch (RuntimeException e) {
++                chains.remove(target);
++                throw e;
++            }
++        }
++    }
++
++    synchronized void publish() {
++        if (!collecting) return;
++        collecting = false;
++        registerSupported(new ArrayList<>(chains.values()));
++    }
++
++    private void registerSupported(List<Chain> batch) {
++        if (batch.isEmpty()) return;
++        try {
++            register(batch);
++        } catch (IllegalArgumentException unsupported) {
++            // One intrinsic must not prevent other methods in the batch from being installed.
++            int middle = batch.size() / 2;
++            if (middle == 0) {
++                chains.remove(batch.get(0).target);
++                XLog.w("XLua.ART", "Unsupported target: " + batch.get(0).target);
++                return;
++            }
++            registerSupported(batch.subList(0, middle));
++            registerSupported(batch.subList(middle, batch.size()));
++        }
++    }
++
++    private void register(List<Chain> batch) {
++        Chain[] previous = active;
++        Chain[] next = Arrays.copyOf(previous, previous.length + batch.size());
++        Executable[] methods = new Executable[batch.size()];
++        for (int i = 0; i < methods.length; i++) {
++            next[previous.length + i] = batch.get(i);
++            methods[i] = batch.get(i).target;
++        }
++        active = next;
++        try {
++            registrar.accept(methods);
++        } catch (RuntimeException | Error e) {
++            active = previous;
++            throw e;
++        }
++    }
++
++    @Override
++    public void accept(Integer id, Object[] frame) {
++        try {
++            if (frame[3] == null) {
++                Chain chain = active[id];
++                Invocation state = new Invocation(chain, frame);
++                frame[3] = state;
++                state.before(frame);
++            } else {
++                ((Invocation) frame[3]).after(frame);
++            }
++        } catch (Throwable error) {
++            frame[1] = null;
++            frame[2] = error;
++            frame[4] = Boolean.TRUE;
++        }
++    }
++
++    private static final class Chain {
++        final Executable target;
++        volatile Callback[] callbacks = {};
++
++        Chain(Executable target) { this.target = target; }
++
++        void add(Callback callback) {
++            Callback[] next = Arrays.copyOf(callbacks, callbacks.length + 1);
++            next[next.length - 1] = callback;
++            callbacks = next;
++        }
++    }
++
++    private static final class Invocation {
++        final Callback[] callbacks;
++        final XCall call;
++        int entered;
++
++        Invocation(Chain chain, Object[] frame) {
++            callbacks = chain.callbacks;
++            call = new XCall(chain.target, frame[0], Arrays.copyOfRange(frame, ARGS, frame.length));
++        }
++
++        void before(Object[] frame) throws Throwable {
++            while (entered < callbacks.length) {
++                callbacks[entered].before(call);
++                entered++;
++                if (call.isReturnEarly()) {
++                    frame[4] = Boolean.TRUE;
++                    frame[1] = call.getResult();
++                    frame[2] = call.getThrowable();
++                    break;
++                }
++            }
++            System.arraycopy(call.args, 0, frame, ARGS, call.args.length);
++        }
++
++        void after(Object[] frame) throws Throwable {
++            call.setOutcome(frame[1], (Throwable) frame[2]);
++            while (entered > 0) {
++                callbacks[--entered].after(call);
++            }
++            frame[1] = call.getResult();
++            frame[2] = call.getThrowable();
++        }
++    }
++}
 diff --git a/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java b/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java
 new file mode 100644
-index 00000000..8104fa62
+index 00000000..ccb44020
 --- /dev/null
 +++ b/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,113 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -126,22 +365,31 @@ index 00000000..8104fa62
 +
 +    public Bundle call(String name, Bundle args) throws RemoteException {
 +        // Check the original binder identity before opening the database or accepting arguments.
-+        if (!XProvider.hasPermission(context))
-+            return null;
++        boolean manager = XProvider.hasPermission(context);
++        if (!manager && !("reports".equals(name)
++                && XProvider.answers(context) == XProvider.CALLER_ASSIGNED)) return null;
 +        if ("getVersion".equals(name)) {
 +            Bundle result = new Bundle();
 +            result.putInt("version", BuildConfig.VERSION_CODE);
 +            return result;
 +        }
 +        openDatabase();
-+        return XProvider.call(context, name, args, true);
++        return XProvider.call(context, name, args, manager);
 +    }
 +
 +    public Cursor query(String name, String[] selection) throws RemoteException {
-+        if (!XProvider.hasPermission(context))
-+            return null;
++        boolean manager = XProvider.hasPermission(context);
++        if (!manager) {
++            XProvider.policy(true, name, false, Binder.getCallingUid());
++            if ("getServiceVersion".equals(name)) {
++                if (selection == null || selection.length != 1) return null;
++                XProvider.prepareCaller(context, selection[0]);
++            }
++            if (XProvider.answers(context) != XProvider.CALLER_ASSIGNED)
++                throw new SecurityException("No assignments");
++        }
 +        openDatabase();
-+        return XProvider.query(context, name, selection, true);
++        return XProvider.query(context, name, selection, manager);
 +    }
 +
 +    public void onUserRemoved(int userId) throws RemoteException {
@@ -186,6 +434,19 @@ index 00000000..8104fa62
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/eu/faircode/xlua/XCore.java b/app/src/main/java/eu/faircode/xlua/XCore.java
+index 54e4db4c..8a7b519f 100644
+--- a/app/src/main/java/eu/faircode/xlua/XCore.java
++++ b/app/src/main/java/eu/faircode/xlua/XCore.java
+@@ -922,7 +922,7 @@ class XCore {
+         }
+     }
+
+-    private void installAll(final Context context, Assigned assigned) {
++    void installAll(final Context context, Assigned assigned) {
+         // Hooks with the same script share the compiled script, and the classes are looked up once, also those which are
+         // missing, like of an SDK the app does not have, which all hooks of it name
+         Map<String, Script> scripts = new HashMap<>();
 diff --git a/app/src/main/java/eu/faircode/xlua/XDatabase.java b/app/src/main/java/eu/faircode/xlua/XDatabase.java
 index 6c1336f8..73a32ae1 100644
 --- a/app/src/main/java/eu/faircode/xlua/XDatabase.java
@@ -193,7 +454,7 @@ index 6c1336f8..73a32ae1 100644
 @@ -424,10 +424,19 @@ class XDatabase {
          this.db = db;
      }
- 
+
 -    static XDatabase open() throws Throwable {
 +    private static File imageDirectory() {
 +        return new File(Environment.getDataDirectory(), "system_de/0/lenos_doppel");
@@ -214,13 +475,13 @@ index 6c1336f8..73a32ae1 100644
          if (!dir.isDirectory() && !dir.mkdirs())
              throw new IOException("Cannot create " + dir);
 diff --git a/app/src/main/java/eu/faircode/xlua/XProvider.java b/app/src/main/java/eu/faircode/xlua/XProvider.java
-index 6ebd6797..578ff1cc 100644
+index 6ebd6797..9a9155b9 100644
 --- a/app/src/main/java/eu/faircode/xlua/XProvider.java
 +++ b/app/src/main/java/eu/faircode/xlua/XProvider.java
 @@ -114,7 +114,7 @@ class XProvider {
          return Settings.System.CONTENT_URI;
      }
- 
+
 -    private static void loadData(Context context) throws RemoteException {
 +    static void loadData(Context context) throws RemoteException {
          boolean loaded = false;
@@ -235,8 +496,25 @@ index 6ebd6797..578ff1cc 100644
                      }
                      if (hooks == null || reload) {
                          loadHooks(context);
-@@ -691,17 +691,19 @@ class XProvider {
- 
+@@ -293,6 +293,8 @@ class XProvider {
+     // removeRemovedApps and XProviderDataTest
+     static void removeData(SQLiteDatabase d, List<String[]> apps, List<Integer> users) {
+         for (String[] app : apps) {
++            d.delete("setting", WHERE_SETTING,
++                    new String[]{"-1", INSTALLS, engineKey(Util.getUserId(Integer.parseInt(app[1])), app[0])});
+             d.delete("setting", WHERE_SETTING,
+                     new String[]{"-1", CATEGORY_ENGINE, engineKey(Util.getUserId(Integer.parseInt(app[1])), app[0])});
+             d.delete("`group`", WHERE_APP, app);
+@@ -302,6 +304,7 @@ class XProvider {
+                     Integer.toString(Util.getUserId(Integer.parseInt(app[1]))), app[0]}));
+         }
+         for (int user : users) {
++            d.delete("setting", "user = -1 AND category = ? AND name LIKE ?", new String[]{INSTALLS, user + ":%"});
+             d.delete("setting", "user = -1 AND category = ? AND name LIKE ?", new String[]{CATEGORY_ENGINE, user + ":%"});
+             String[] range = getUidRange(user);
+             d.delete("assignment", WHERE_USER, range);
+@@ -691,17 +694,19 @@ class XProvider {
+
          // Built-in definitions, of the app also when it is removed for the owner but kept for a profile;
          // looking up any user needs the permission of system server instead of the one of a hooked app calling
 -        PackageManager pm = context.getPackageManager();
@@ -263,16 +541,110 @@ index 6ebd6797..578ff1cc 100644
              builtin.resolveClassName(context, resolved);
              builtins.put(builtin.getId(), builtin);
              hooks.put(builtin.getId(), builtin);
-@@ -2110,6 +2112,7 @@ class XProvider {
+@@ -957,6 +962,74 @@ class XProvider {
+
+     // Apps and restrictions
+
++    static boolean eligible(int uid, int flags, String name) {
++        int app = Util.getAppId(uid);
++        return app >= Process.FIRST_APPLICATION_UID && app <= Process.LAST_APPLICATION_UID
++                && (flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0
++                && !BuildConfig.APPLICATION_ID.equals(name);
++    }
++
++    // Never accept the user, uid or install time from IPC arguments.
++    static void prepareCaller(Context context, String name) throws RemoteException {
++        final int uid = Binder.getCallingUid();
++        if (name == null || !mayRead(name, false, getPackagesForUid(context, uid)))
++            throw new SecurityException("Caller does not own package");
++        long identity = Binder.clearCallingIdentity();
++        StrictMode.ThreadPolicy saved = StrictMode.allowThreadDiskWrites();
++        try {
++            PackageManager pm = Util.createContextForUser(context, Util.getUserId(uid)).getPackageManager();
++            PackageInfo pi = Util.getPackageInfo(pm, name, 0);
++            if (pi.applicationInfo == null || pi.applicationInfo.uid != uid
++                    || !eligible(uid, pi.applicationInfo.flags, name)) return;
++            loadData(context);
++            initializeInstall(pi);
++        } catch (Throwable ex) {
++            throw failed(ex);
++        } finally {
++            StrictMode.setThreadPolicy(saved);
++            Binder.restoreCallingIdentity(identity);
++        }
++    }
++
++    // Keep a private generation marker even when the user removes the last assignment.
++    private static final String INSTALLS = "lenos_installs";
++
++    private static void initializeInstall(PackageInfo pi) throws Throwable {
++        initializeInstall(db, hooks, pi.packageName, pi.applicationInfo.uid, pi.firstInstallTime);
++    }
++
++    static void initializeInstall(XDatabase database, Map<String, XHook> definitions,
++                                  String name, int uid, long firstInstallTime) throws Throwable {
++        final int user = Util.getUserId(uid);
++        final String key = engineKey(user, name);
++        final String generation = uid + ":" + firstInstallTime;
++        if (generation.equals(database.lookup(d -> readSetting(d, -1, INSTALLS, key)))) return;
++        database.write(d -> {
++            String previous = readSetting(d, -1, INSTALLS, key);
++            if (generation.equals(previous)) return null;
++            String[] where = {name, Integer.toString(uid)};
++            if (previous != null) {
++                d.delete("assignment", WHERE_APP, where);
++                d.delete("`group`", WHERE_APP, where);
++                d.delete("setting", WHERE_CATEGORY, new String[]{Integer.toString(user), name});
++            }
++            boolean existing;
++            try (Cursor rows = d.query("assignment", new String[]{"uid"}, WHERE_APP, where,
++                    null, null, null, "1")) {
++                existing = rows.moveToFirst();
++            }
++            String enabled = readSetting(d, user, Data.GLOBAL, Data.RESTRICT_NEW_APPS);
++            if (!existing && (enabled == null || Boolean.parseBoolean(enabled))) {
++                List<String> collection = readCollection(d, user);
++                for (XHook hook : definitions.values())
++                    if (hook.isBuiltin() && hook.isAvailable(name, collection))
++                        insertAssignment(d, name, uid, hook.getId(), -1);
++            }
++            writeSetting(d, -1, INSTALLS, key, generation);
++            return null;
++        });
++    }
++
+     // Installed apps of the user of the caller, optionally one package only
+     private static Cursor getApps(Context context, String[] selection) throws Throwable {
+         final String only = (selection != null && selection.length == 1 ? selection[0] : null);
+@@ -987,6 +1060,10 @@ class XProvider {
+                         !(userid != 0 && "android".equals(pi.packageName)))
+                     try {
+                         ApplicationInfo ai = pi.applicationInfo;
++                        if (imageApk != null) {
++                            if (!eligible(ai.uid, ai.flags, pi.packageName)) continue;
++                            initializeInstall(pi);
++                        }
+                         if (inSystemServerOnly(pm, ai))
+                             continue;
+                         XApp app = new XApp();
+@@ -1676,6 +1753,7 @@ class XProvider {
+         long[] counts = db.write(d -> {
+             // What the engine told about the app, and that it was told to the user
+             d.delete("setting", WHERE_SETTING, new String[]{"-1", CATEGORY_ENGINE, engineKey(userid, packageName)});
++            if (full) d.delete("setting", WHERE_SETTING, new String[]{"-1", INSTALLS, engineKey(userid, packageName)});
+             unhooked.remove(engineKey(userid, packageName));
+             // Last use of the groups, so the first use is notified again
+             d.delete("`group`", WHERE_APP, where);
+@@ -2110,6 +2188,7 @@ class XProvider {
      // The signers of the module which system server loaded, read when it is ready (see XCore.hookAndroid) and never
      // again: once the module is removed, any app can take its name until the next boot
      static volatile Set<String> moduleSigners = null;
 +    static volatile String imageApk = null;
- 
+
      private static boolean permitted(Context context, int callingUid, String[] packages) {
          return permitted(callingUid, packages, moduleSigners, () -> getModuleSigners(context));
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index b39e722f..d98f3879 100644
+index b39e722f..92c4911f 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -1,7 +1,8 @@
@@ -280,11 +652,164 @@ index b39e722f..d98f3879 100644
  <resources xmlns:tools="http://schemas.android.com/tools">
      <!-- The app and its license -->
 -    <string name="app_name" translatable="false">Doppel</string>
-+    <string name="app_name" translatable="false">Doppel (management lab)</string>
-+    <string name="lenos_lab_description" translatable="false">Doppel management test. App hooks are inactive.</string>
++    <string name="app_name" translatable="false">Doppel (ART lab)</string>
++    <string name="lenos_lab_description" translatable="false">Experimental lenOS privacy controls for Android apps.</string>
      <string name="app_description">Privacy manager feeding apps fake data instead of real data</string>
- 
+
      <string name="title_license" translatable="false">
+diff --git a/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
+new file mode 100644
+index 00000000..409331dc
+--- /dev/null
++++ b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
+@@ -0,0 +1,147 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package eu.faircode.xlua;
++
++import android.content.pm.ApplicationInfo;
++import android.content.ContextWrapper;
++import java.util.HashMap;
++import java.lang.reflect.Executable;
++import java.lang.reflect.Method;
++import java.util.ArrayList;
++import java.util.List;
++import org.junit.Test;
++import static org.junit.Assert.*;
++
++public class LenosArtBackendTest {
++    public static long example(long number) { return number; }
++    public static boolean other() { return true; }
++    public static String identifier(String name) { return "real:" + name; }
++    public static native byte[] nativeIdentifier(long key);
++
++    @Test public void nativeTargetCanSupplyAnEarlyObjectResult() throws Exception {
++        Method method = getClass().getMethod("nativeIdentifier", long.class);
++        List<Executable> registered = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(batch -> registered.addAll(List.of(batch)));
++        backend.hook(method, new XBackend.Callback() {
++            @Override void before(XCall call) {
++                assertEquals(Long.MAX_VALUE, call.args[0]);
++                call.setResult(new byte[]{1, 2});
++            }
++        });
++        backend.publish();
++        assertEquals(List.of(method), registered);
++        Object[] frame = {null, null, null, null, null, Long.MAX_VALUE};
++        backend.accept(0, frame);
++        assertEquals(Boolean.TRUE, frame[4]);
++        backend.accept(0, frame);
++        assertNull(frame[2]);
++        assertArrayEquals(new byte[]{1, 2}, (byte[]) frame[1]);
++    }
++
++    @Test public void realDoppelLuaDefinitionChangesArgumentAndResult() throws Throwable {
++        LenosArtBackend backend = new LenosArtBackend(batch -> {});
++        XCore core = new XCore(backend);
++        ApplicationInfo info = new ApplicationInfo();
++        info.uid = 10123;
++        ContextWrapper app = new ContextWrapper(null) {
++            @Override public String getPackageName() { return "lab.example"; }
++            @Override public ApplicationInfo getApplicationInfo() { return info; }
++            @Override public ClassLoader getClassLoader() { return getClass().getClassLoader(); }
++        };
++        XHook hook = XHook.fromJSON("""
++                {"collection":"Test","group":"Test.Group","name":"Identifier","author":"lenOS",
++                 "className":"eu.faircode.xlua.LenosArtBackendTest","methodName":"identifier",
++                 "parameterTypes":["java.lang.String"],"returnType":"java.lang.String","minSdk":0,
++                 "luaScript":"function before(h,p) p:setArgument(0,'local') end function after(h,p) p:setResult('masked:' .. p:getResult()) end"}
++                """);
++        core.installAll(app, new XCore.Assigned(List.of(hook), new HashMap<>(), 1));
++        backend.publish();
++        Object[] frame = {null, null, null, null, null, "input"};
++        backend.accept(0, frame);
++        assertNull(frame[2]);
++        assertEquals("local", frame[5]);
++        frame[1] = identifier((String) frame[5]);
++        backend.accept(0, frame);
++        assertNull(frame[2]);
++        assertEquals("masked:real:local", frame[1]);
++    }
++
++    private static Method target() throws Exception {
++        return LenosArtBackendTest.class.getMethod("example", long.class);
++    }
++
++    @Test public void originalUsesChangedArgsAndAfterUsesReverseOrder() throws Exception {
++        List<Executable> registered = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(batch -> registered.addAll(List.of(batch)));
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void before(XCall call) { call.args[0] = 42L; }
++            @Override void after(XCall call) { call.setResult((long) call.getResult() + 1); }
++        });
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void after(XCall call) { call.setResult((long) call.getResult() * 2); }
++        });
++        backend.publish();
++        assertEquals(List.of(target()), registered);
++        Object[] frame = {null, null, null, null, null, 7L};
++        backend.accept(0, frame);
++        assertNull(frame[4]);
++        frame[1] = example((long) frame[5]);
++        backend.accept(0, frame);
++        assertEquals(85L, frame[1]);
++        assertNull(frame[2]);
++    }
++
++    @Test public void shortCircuitSkipsLaterCallbacksAndRecoversThrowable() throws Exception {
++        LenosArtBackend backend = new LenosArtBackend(batch -> {});
++        Throwable original = new SecurityException();
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void before(XCall call) { call.setThrowable(original); }
++            @Override void after(XCall call) {
++                assertSame(original, call.getThrowable());
++                call.setResult(12L);
++            }
++        });
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void before(XCall call) { fail("after early return"); }
++        });
++        backend.publish();
++        Object[] frame = {null, null, null, null, null, 1L};
++        backend.accept(0, frame);
++        assertEquals(Boolean.TRUE, frame[4]);
++        assertSame(original, frame[2]);
++        backend.accept(0, frame);
++        assertEquals(12L, frame[1]);
++        assertNull(frame[2]);
++    }
++
++    @Test public void rejectedTargetDoesNotShiftIdsAndLateHooksWork() throws Exception {
++        Method unsupported = getClass().getMethod("other");
++        List<Executable> registered = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(batch -> {
++            if (List.of(batch).contains(unsupported)) throw new IllegalArgumentException();
++            registered.addAll(List.of(batch));
++        });
++        backend.hook(unsupported, new XBackend.Callback() {});
++        backend.hook(target(), new XBackend.Callback() {});
++        backend.publish();
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void after(XCall call) { call.setThrowable(new IllegalStateException()); }
++        });
++        assertEquals(List.of(target()), registered);
++        Object[] frame = {null, null, null, null, null, 1L};
++        backend.accept(0, frame);
++        frame[1] = 1L;
++        backend.accept(0, frame);
++        assertTrue(frame[2] instanceof IllegalStateException);
++        assertNull(frame[1]);
++    }
++
++    @Test public void onlyOrdinaryAppUidsAreEligible() {
++        assertTrue(XProvider.eligible(10100, 0, "lab.example"));
++        assertTrue(XProvider.eligible(1010100, 0, "lab.example"));
++        assertFalse(XProvider.eligible(1000, 0, "android"));
++        assertFalse(XProvider.eligible(99123, 0, "lab.isolated"));
++        assertFalse(XProvider.eligible(10100, ApplicationInfo.FLAG_SYSTEM, "lab.system"));
++        assertFalse(XProvider.eligible(10100, ApplicationInfo.FLAG_UPDATED_SYSTEM_APP, "lab.updated"));
++        assertFalse(XProvider.eligible(10100, 0, BuildConfig.APPLICATION_ID));
++    }
++}
 diff --git a/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java b/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java
 index 607dc0a7..54fae12a 100644
 --- a/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java
@@ -292,7 +817,7 @@ index 607dc0a7..54fae12a 100644
 @@ -58,26 +58,17 @@ public class ScopeProviderTest {
          assertEquals(0, provider.update(uri, null, null, null));
      }
- 
+
 -    // The provider of the library takes the service from any app, so only the one of the app may have the authority
 +    // The lab build has no Xposed transport, including the provider contributed by the library manifest.
      @Test
@@ -304,7 +829,7 @@ index 607dc0a7..54fae12a 100644
 -        assertTrue(Pattern.compile("<provider\\s+android:name=\"\\.ScopeProvider\"" +
 -                "[^>]*android:authorities=\"\\$\\{applicationId}\\.XposedService\"").matcher(manifest).find());
      }
- 
+
 -    // An app which can reach the provider makes the activity manager start the process of Doppel, which not exported keeps
 -    // from every uid but the app's own, root and system, which the framework delivers as, see the manifest
      @Test

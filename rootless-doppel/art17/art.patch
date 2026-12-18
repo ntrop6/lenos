@@ -1,124 +1,388 @@
-diff --git a/runtime/native/dalvik_system_VMRuntime.cc b/runtime/native/dalvik_system_VMRuntime.cc
-index 7227cd9..a063812 100644
---- a/runtime/native/dalvik_system_VMRuntime.cc
-+++ b/runtime/native/dalvik_system_VMRuntime.cc
-@@ -23,8 +23,10 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
- #endif
- #include <inttypes.h>
- #include <limits.h>
-+#include <unistd.h>
- 
- #include <limits>
-+#include <unordered_map>
- 
- #include "android-base/properties.h"
- #include "android-base/stringprintf.h"
-@@ -47,6 +49,7 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
- #include "gc/space/dlmalloc_space.h"
- #include "gc/space/image_space.h"
- #include "gc/task_processor.h"
-+#include "instrumentation.h"
- #include "intern_table.h"
+diff --git a/runtime/art_method.cc b/runtime/art_method.cc
+index 5d9472c..e4b1606 100644
+--- a/runtime/art_method.cc
++++ b/runtime/art_method.cc
+@@ -38,6 +38,7 @@
+ #include "gc/accounting/card_table-inl.h"
+ #include "hidden_api.h"
+ #include "interpreter/interpreter.h"
++#include "interpreter/lenos_doppel.h"
+ #include "intrinsics_enum.h"
  #include "jit/jit.h"
- #include "jni/java_vm_ext.h"
-@@ -564,6 +567,92 @@ static jboolean VMRuntime_isReadOnlyDynamicCodeLoadWwLogEnabled([[maybe_unused]]
-   return is_read_only_dynamic_code_load_ww_log_enabled();
+ #include "jit/jit_code_cache.h"
+@@ -392,6 +393,7 @@ void ArtMethod::Invoke(Thread* self, uint32_t* args, uint32_t args_size, JValue*
+   // Invocation by the interpreter, explicitly forcing interpretation over JIT to prevent
+   // cycling around the various JIT/Interpreter methods that handle method invocation.
+   if (UNLIKELY(!runtime->IsStarted() ||
++               (IsNative() && interpreter::ShouldDispatchDoppelNative(this)) ||
+                (self->IsForceInterpreter() && !IsNative() && !IsProxyMethod() && IsInvokable()))) {
+     if (IsStatic()) {
+       art::interpreter::EnterInterpreterFromInvoke(
+diff --git a/runtime/interpreter/interpreter.cc b/runtime/interpreter/interpreter.cc
+index 9446605..e57f86a 100644
+--- a/runtime/interpreter/interpreter.cc
++++ b/runtime/interpreter/interpreter.cc
+@@ -18,17 +18,27 @@
+
+ #include <limits>
+ #include <string_view>
++#include <unordered_map>
++#include <unistd.h>
++#include <vector>
+
++#include "class_root-inl.h"
+ #include "common_dex_operations.h"
+ #include "common_throws.h"
+ #include "dex/dex_file_types.h"
+ #include "interpreter/shadow_frame.h"
++#include "interpreter/lenos_doppel.h"
+ #include "interpreter_common.h"
+ #include "interpreter_switch_impl.h"
+ #include "jit/jit.h"
+ #include "jit/jit_code_cache.h"
+ #include "jvalue-inl.h"
+ #include "mirror/string-inl.h"
++#include "mirror/object_array-alloc-inl.h"
++#include "mirror/object_array-inl.h"
++#include "mirror/throwable.h"
++#include "reflection.h"
++#include "thread_list.h"
+ #include "nativehelper/scoped_local_ref.h"
+ #include "scoped_thread_state_change-inl.h"
+ #include "shadow_frame-inl.h"
+@@ -248,7 +258,7 @@ static JValue ExecuteSwitch(Thread* self,
  }
- 
-+namespace {
+
+ NO_STACK_PROTECTOR
+-static inline JValue Execute(
++static inline JValue ExecuteBody(
+     Thread* self,
+     const CodeItemDataAccessor& accessor,
+     ShadowFrame& shadow_frame,
+@@ -352,6 +362,30 @@ static inline JValue Execute(
+   return ExecuteSwitch(self, accessor, shadow_frame, result_register);
+ }
+
++#include "lenos_doppel-inl.h"
 +
-+// First ART lab primitive: transform a successful primitive boolean return. No managed
-+// callback or arbitrary code runs from an instrumentation event.
-+class LenosDoppelBooleanResults final : public instrumentation::InstrumentationListener {
-+ public:
-+  void Set(ArtMethod* method, jint value) REQUIRES(Locks::mutator_lock_) {
-+    auto* instrumentation = Runtime::Current()->GetInstrumentation();
-+    const bool was_empty = results_.empty();
-+    if (value < 0) {
-+      results_.erase(method);
-+    } else {
-+      results_.insert_or_assign(method, value != 0);
-+    }
-+
-+    if (was_empty && !results_.empty()) {
-+      // Deoptimize callers as well as callees so AOT/JIT inlining cannot skip the exit event.
-+      instrumentation->DeoptimizeEverything(kInstrumentationKey);
-+      instrumentation->AddListener(this, instrumentation::Instrumentation::kMethodExited);
-+    } else if (!was_empty && results_.empty()) {
-+      instrumentation->RemoveListener(this, instrumentation::Instrumentation::kMethodExited);
-+      instrumentation->UndeoptimizeEverything(kInstrumentationKey);
-+    }
-+  }
-+
-+  void MethodExited(Thread*, ArtMethod* method, instrumentation::OptionalFrame, JValue& result)
-+      override REQUIRES_SHARED(Locks::mutator_lock_) {
-+    const auto it = results_.find(method);
-+    if (it != results_.end()) {
-+      result.SetZ(it->second);
++NO_STACK_PROTECTOR
++static inline JValue Execute(
++    Thread* self,
++    const CodeItemDataAccessor& accessor,
++    ShadowFrame& shadow_frame,
++    JValue result_register,
++    bool stay_in_interpreter = false,
++    bool from_deoptimize = false) REQUIRES_SHARED(Locks::mutator_lock_) {
++  if (UNLIKELY(gDoppel != nullptr && !from_deoptimize && !gInDoppel &&
++               gDoppel->MayContain(shadow_frame.GetMethod()) &&
++               shadow_frame.GetDexPC() == 0u && !self->IsExceptionPending() &&
++               !shadow_frame.GetForcePopFrame() &&
++               !(kIsVirtualThreadEnabled && self->IsVirtualThreadUnparking()))) {
++    auto it = gDoppel->ids.find(shadow_frame.GetMethod());
++    if (it != gDoppel->ids.end()) {
++      return ExecuteDoppel(self, accessor, shadow_frame, result_register, it->second);
 +    }
 +  }
++  return ExecuteBody(self, accessor, shadow_frame, result_register, stay_in_interpreter,
++                     from_deoptimize);
++}
 +
-+  void MethodEntered(Thread*, ArtMethod*) override {}
-+  void MethodUnwind(Thread*, ArtMethod*, uint32_t) override {}
-+  void DexPcMoved(Thread*, Handle<mirror::Object>, ArtMethod*, uint32_t) override {}
-+  void FieldRead(Thread*, ArtMethod*, uint32_t, ArtField*) override {}
-+  void ExceptionThrown(Thread*, Handle<mirror::Throwable>) override {}
-+  void ExceptionHandled(Thread*, Handle<mirror::Throwable>) override {}
-+  void Branch(Thread*, ArtMethod*, uint32_t, int32_t) override {}
+ void EnterInterpreterFromInvoke(Thread* self,
+                                 ArtMethod* method,
+                                 ObjPtr<mirror::Object> receiver,
+@@ -442,6 +476,10 @@ void EnterInterpreterFromInvoke(Thread* self,
+     if (result != nullptr) {
+       *result = r;
+     }
++  } else if (ShouldDispatchDoppelNative(method)) {
++    const uint32_t id = gDoppel->ids.at(method);
++    JValue r = ExecuteDoppel(self, accessor, *shadow_frame, JValue(), id);
++    if (result != nullptr) *result = r;
+   } else {
+     // We don't expect to be asked to interpret native code (which is entered via a JNI compiler
+     // generated stub) except during testing and image writing.
+diff --git a/runtime/interpreter/lenos_doppel-inl.h b/runtime/interpreter/lenos_doppel-inl.h
+new file mode 100644
+index 0000000..1509520
+--- /dev/null
++++ b/runtime/interpreter/lenos_doppel-inl.h
+@@ -0,0 +1,230 @@
++// SPDX-License-Identifier: Apache-2.0
++// Included inside art::interpreter after ExecuteBody, so only hooked entries allocate a frame.
++#ifndef ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_INL_H_
++#define ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_INL_H_
 +
-+ private:
-+  static constexpr char kInstrumentationKey[] = "lenos-doppel-boolean-results";
-+  // Only boot-class methods may be stored, so class unloading cannot invalidate these keys.
-+  std::unordered_map<ArtMethod*, bool> results_ GUARDED_BY(Locks::mutator_lock_);
++struct DoppelRegistry {
++  ArtMethod* dispatch;
++  std::unordered_map<ArtMethod*, uint32_t> ids;
++  // Keep reflected members (and their class loaders) live until process exit.
++  std::vector<jobject> roots;
++  // Avoid a hash-table lookup on most unhooked interpreter entries. A collision
++  // only triggers a lookup; the exact ArtMethod pointer still determines the ID.
++  uint64_t candidates[1024] = {};
++
++  static uint32_t Slot(ArtMethod* method) {
++    return (reinterpret_cast<uintptr_t>(method) >> 3u) & 0xffffu;
++  }
++
++  bool MayContain(ArtMethod* method) const {
++    const uint32_t slot = Slot(method);
++    return (candidates[slot >> 6u] & (UINT64_C(1) << (slot & 63u))) != 0;
++  }
++
++  void Add(ArtMethod* method, uint32_t id, jobject root) {
++    const uint32_t slot = Slot(method);
++    candidates[slot >> 6u] |= UINT64_C(1) << (slot & 63u);
++    ids.emplace(method, id);
++    roots.push_back(root);
++  }
 +};
 +
-+}  // namespace
++static DoppelRegistry* gDoppel GUARDED_BY(Locks::mutator_lock_) = nullptr;
++static thread_local bool gInDoppel = false;
++static thread_local ArtMethod* gDoppelOriginal = nullptr;
 +
-+static void VMRuntime_setLenosDoppelBooleanResult(JNIEnv* env,
-+                                                 jclass,
-+                                                 jobject reflected_method,
-+                                                 jint value) {
-+  const Runtime* runtime = Runtime::Current();
-+  // Android's per-user UID range. Deliberately excludes isolated and SDK sandbox UIDs.
++bool ShouldDispatchDoppelNative(ArtMethod* method) {
++  if (gDoppel == nullptr || gInDoppel) return false;
++  // Consume the marker before crossing into JNI. Calls made by the original
++  // native implementation (including recursive ones) are independent calls.
++  if (gDoppelOriginal == method) {
++    gDoppelOriginal = nullptr;
++    return false;
++  }
++  return gDoppel->MayContain(method) && gDoppel->ids.find(method) != gDoppel->ids.end() &&
++         !(kIsVirtualThreadEnabled && Thread::Current()->IsVirtualThreadUnparking());
++}
++
++void RegisterLenosDoppel(JNIEnv* env, jobject dispatch, jobjectArray targets, jint first_id) {
++  Runtime* runtime = Runtime::Current();
 +  const uid_t app_id = getuid() % 100000;
-+  if (!kIsTargetBuild || !runtime->IsStarted() || runtime->IsZygote() ||
-+      runtime->IsSystemServer() || !runtime->IsJavaDebuggableAtInit() ||
-+      app_id < 10000 || app_id > 19999) {
-+    env->ThrowNew(env->FindClass("java/lang/SecurityException"),
-+                  "Doppel ART lab requires a debuggable app process");
++  if (!kIsTargetAndroid || !runtime->IsStarted() || runtime->IsZygote() ||
++      runtime->IsSystemServer() || app_id < 10000 || app_id > 19999) {
++    env->ThrowNew(env->FindClass("java/lang/SecurityException"), "Not an app process");
 +    return;
 +  }
-+
-+  ArtMethod* method;
++  const jsize count = targets == nullptr ? 0 : env->GetArrayLength(targets);
++  if (dispatch == nullptr || count <= 0 || count > 16384 || first_id < 0 ||
++      first_id > 16384 - count) {
++    env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid privacy batch");
++    return;
++  }
++  ArtMethod* callback;
 +  {
 +    ScopedObjectAccess soa(env);
-+    if (reflected_method == nullptr || value < -1 || value > 1) {
-+      ThrowIllegalArgumentException("Expected a method and a value of -1, 0 or 1");
-+      return;
++    callback = ArtMethod::FromReflectedMethod(soa, dispatch);
++    // Frame zero is VMRuntime.registerLenosDoppel. The framework calls it through
++    // Method.invoke on builds whose module stubs do not include the private API.
++    ObjPtr<mirror::Class> caller = GetCallingClass(soa.Self(), 1);
++    if (caller == GetClassRoot<mirror::Method>()) {
++      caller = GetCallingClass(soa.Self(), 2);
 +    }
-+    method = ArtMethod::FromReflectedMethod(soa, reflected_method);
-+    if (method->GetDeclaringClass()->GetClassLoader() != nullptr || !method->IsInvokable() ||
-+        method->IsNative() || method->IsIntrinsic() ||
-+        method->GetReturnTypePrimitive() != Primitive::kPrimBoolean) {
-+      ThrowIllegalArgumentException("Expected a non-intrinsic, managed boot-class boolean method");
++    if (callback->IsProxyMethod() || caller != callback->GetDeclaringClass() ||
++        callback->GetDeclaringClass()->GetClassLoader() != nullptr ||
++        callback->GetDeclaringClassDescriptorView() != "Landroid/app/LenosDoppelRuntime;" ||
++        !callback->IsStatic() || callback->GetNameView() != "dispatch" ||
++        callback->GetSignature().ToString() != "(I[Ljava/lang/Object;Z)V") {
++      ThrowIllegalArgumentException("Invalid privacy dispatcher");
 +      return;
 +    }
 +  }
++  std::vector<ArtMethod*> methods;
++  std::vector<jobject> roots;
++  methods.reserve(count);
++  roots.reserve(count);
++  for (jsize i = 0; i < count; ++i) {
++    ScopedLocalRef<jobject> ref(env, env->GetObjectArrayElement(targets, i));
++    if (ref.get() == nullptr) break;
++    jobject root = env->NewGlobalRef(ref.get());
++    if (root == nullptr) break;
++    roots.push_back(root);
++    ScopedObjectAccess soa(env);
++    ArtMethod* target = ArtMethod::FromReflectedMethod(soa, root);
++    if (!target->IsInvokable() || target->IsIntrinsic() ||
++        target->IsProxyMethod() || target == callback || target->IsClassInitializer()) {
++      break;
++    }
++    methods.push_back(target);
++  }
++  bool installed = false;
++  if (methods.size() == static_cast<size_t>(count)) {
++    ScopedSuspendAll suspend_all("lenOS privacy registration");
++    ScopedAssertNoThreadSuspension no_suspend("lenOS privacy registration");
++    if (gDoppel == nullptr && first_id == 0) {
++      gDoppel = new DoppelRegistry{callback, {}, {}};
++      runtime->GetInstrumentation()->DeoptimizeEverything("lenos-doppel");
++    }
++    if (gDoppel != nullptr && gDoppel->roots.size() == static_cast<size_t>(first_id)) {
++      for (jsize i = 0; i < count; ++i) {
++        gDoppel->Add(methods[i], first_id + i, roots[i]);
++      }
++      installed = true;
++    }
++  }
++  if (!installed) {
++    for (jobject root : roots) env->DeleteGlobalRef(root);
++    if (!env->ExceptionCheck()) {
++      env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid privacy target");
++    }
++  }
++}
 +
-+  ScopedSuspendAll suspend_all(__FUNCTION__);
-+  // The listener has process lifetime, just like the boot-class methods it indexes.
-+  static auto* results = new LenosDoppelBooleanResults;
-+  results->Set(method, value);
++using DoppelFrame = mirror::ObjectArray<mirror::Object>;
++
++// Frame: receiver, result, throwable, callback state, skip-original marker, arguments...
++static constexpr uint32_t kDoppelArgs = 5;
++
++static void DispatchDoppel(Thread* self, uint32_t id, Handle<DoppelFrame> values, bool after)
++    REQUIRES_SHARED(Locks::mutator_lock_) {
++  uint32_t args[] = {id, StackReference<mirror::Object>::FromMirrorPtr(values.Get())
++                            .AsVRegValue(), static_cast<uint32_t>(after)};
++  JValue ignored{};
++  gDoppel->dispatch->Invoke(self, args, sizeof(args), &ignored, "VILZ");
++}
++
++NO_INLINE static JValue ExecuteDoppel(Thread* self, const CodeItemDataAccessor& accessor,
++                                     ShadowFrame& frame, JValue initial, uint32_t id)
++    REQUIRES_SHARED(Locks::mutator_lock_) {
++  struct CallbackGuard {
++    CallbackGuard() { gInDoppel = true; }
++    ~CallbackGuard() { gInDoppel = false; }
++  } guard;
++  ArtMethod* method = frame.GetMethod();
++  uint32_t length;
++  const char* shorty = method->GetShorty(&length);
++  StackHandleScope<1> hs(self);
++  Handle<DoppelFrame> values = hs.NewHandle(DoppelFrame::Alloc(
++      self, GetClassRoot<DoppelFrame>(), kDoppelArgs + length - 1));
++  if (values.IsNull()) return JValue{};
++  uint32_t first = method->IsNative() ? 0u : accessor.RegistersSize() - accessor.InsSize();
++  if (!method->IsStatic()) {
++    values->Set(0, frame.GetVRegReference(first++));
++  }
++  uint32_t reg = first;
++  for (uint32_t i = 1; i < length; ++i) {
++    JValue arg{};
++    switch (shorty[i]) {
++      case 'L': arg.SetL(frame.GetVRegReference(reg++)); break;
++      case 'D':
++      case 'J': arg.SetJ(frame.GetVRegLong(reg)); reg += 2; break;
++      default: arg.SetI(frame.GetVReg(reg++)); break;
++    }
++    ObjPtr<mirror::Object> boxed = BoxPrimitive(Primitive::GetType(shorty[i]), arg);
++    if (self->IsExceptionPending()) return JValue{};
++    values->Set(kDoppelArgs + i - 1, boxed);
++  }
++  DispatchDoppel(self, id, values, false);
++  if (self->IsExceptionPending()) return JValue{};
++  if (values->Get(4) == nullptr) {
++    reg = first;
++    const dex::TypeList* types = method->GetParameterTypeList();
++    for (uint32_t i = 1; i < length; ++i) {
++      ObjPtr<mirror::Class> type =
++          method->ResolveClassFromTypeIndex(types->GetTypeItem(i - 1).type_idx_);
++      if (type == nullptr) return JValue{};
++      JValue arg{};
++      if (!UnboxPrimitiveForResult(values->Get(kDoppelArgs + i - 1), type, &arg)) {
++        return JValue{};
++      }
++      switch (shorty[i]) {
++        case 'L': frame.SetVRegReference(reg++, arg.GetL()); break;
++        case 'J':
++        case 'D': frame.SetVRegLong(reg, arg.GetJ()); reg += 2; break;
++        default: frame.SetVReg(reg++, arg.GetI()); break;
++      }
++    }
++    gInDoppel = false;
++    JValue result{};
++    if (method->IsNative()) {
++      // Use ART's normal ABI-specific JNI stub, not the image-builder's
++      // signature-limited InterpreterJni. The shadow frame roots arguments.
++      gDoppelOriginal = method;
++      method->Invoke(self, frame.GetVRegArgs(0), frame.NumberOfVRegs() * sizeof(uint32_t),
++                     &result, shorty);
++      gDoppelOriginal = nullptr;  // Also clear on stack overflow before dispatch.
++    } else {
++      result = ExecuteBody(self, accessor, frame, initial, /*stay_in_interpreter=*/true);
++    }
++    gInDoppel = true;
++    if (self->IsExceptionPending()) {
++      if (self->GetException() == Thread::GetDeoptimizationException()) return JValue{};
++      ObjPtr<mirror::Throwable> thrown = self->GetException();
++      self->ClearException();
++      values->Set(2, thrown);
++    } else {
++      ObjPtr<mirror::Object> boxed = BoxPrimitive(Primitive::GetType(shorty[0]), result);
++      if (self->IsExceptionPending()) return JValue{};
++      values->Set(1, boxed);
++    }
++  }
++  DispatchDoppel(self, id, values, true);
++  if (self->IsExceptionPending()) return JValue{};
++  if (values->Get(2) != nullptr) {
++    if (values->Get(2)->InstanceOf(GetClassRoot<mirror::Throwable>())) {
++      self->SetException(ObjPtr<mirror::Throwable>::DownCast(values->Get(2)));
++    } else {
++      ThrowIllegalArgumentException("Invalid privacy exception");
++    }
++    return JValue{};
++  }
++  JValue result{};
++  if (shorty[0] != 'V') {
++    ObjPtr<mirror::Class> type = method->ResolveReturnType();
++    if (type == nullptr || !UnboxPrimitiveForResult(values->Get(1), type, &result)) {
++      return JValue{};
++    }
++  }
++  return result;
++}
++
++#endif  // ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_INL_H_
+diff --git a/runtime/interpreter/lenos_doppel.h b/runtime/interpreter/lenos_doppel.h
+new file mode 100644
+index 0000000..8f8e818
+--- /dev/null
++++ b/runtime/interpreter/lenos_doppel.h
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: Apache-2.0
++#ifndef ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_H_
++#define ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_H_
++
++#include <jni.h>
++#include "base/locks.h"
++#include "base/macros.h"
++
++namespace art HIDDEN {
++class ArtMethod;
++namespace interpreter {
++void RegisterLenosDoppel(JNIEnv* env, jobject dispatch, jobjectArray targets, jint first_id);
++bool ShouldDispatchDoppelNative(ArtMethod* method) REQUIRES_SHARED(Locks::mutator_lock_);
++}  // namespace interpreter
++}  // namespace art
++#endif  // ART_RUNTIME_INTERPRETER_LENOS_DOPPEL_H_
+diff --git a/runtime/native/dalvik_system_VMRuntime.cc b/runtime/native/dalvik_system_VMRuntime.cc
+index 7227cd9..ed9b55b 100644
+--- a/runtime/native/dalvik_system_VMRuntime.cc
++++ b/runtime/native/dalvik_system_VMRuntime.cc
+@@ -48,6 +48,7 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
+ #include "gc/space/image_space.h"
+ #include "gc/task_processor.h"
+ #include "intern_table.h"
++#include "interpreter/lenos_doppel.h"
+ #include "jit/jit.h"
+ #include "jni/java_vm_ext.h"
+ #include "jni/jni_internal.h"
+@@ -564,7 +565,14 @@ static jboolean VMRuntime_isReadOnlyDynamicCodeLoadWwLogEnabled([[maybe_unused]]
+   return is_read_only_dynamic_code_load_ww_log_enabled();
+ }
+
++static void VMRuntime_registerLenosDoppel(JNIEnv* env, jclass, jobject dispatch,
++                                         jobjectArray targets, jint first_id) {
++  interpreter::RegisterLenosDoppel(env, dispatch, targets, first_id);
 +}
 +
  static JNINativeMethod gMethods[] = {
++    NATIVE_METHOD(VMRuntime, registerLenosDoppel,
++                  "(Ljava/lang/reflect/Method;[Ljava/lang/reflect/Executable;I)V"),
      FAST_NATIVE_METHOD(VMRuntime, addressOf, "(Ljava/lang/Object;)J"),
      NATIVE_METHOD(VMRuntime, bootClassPath, "()Ljava/lang/String;"),
-@@ -610,6 +699,7 @@ static JNINativeMethod gMethods[] = {
-     NATIVE_METHOD(VMRuntime, getCurrentInstructionSet, "()Ljava/lang/String;"),
-     CRITICAL_NATIVE_METHOD(VMRuntime, getSystemDaemonNiceness, "()I"),
-     NATIVE_METHOD(VMRuntime, setDedupeHiddenApiWarnings, "(Z)V"),
-+    NATIVE_METHOD(VMRuntime, setLenosDoppelBooleanResult, "(Ljava/lang/reflect/Method;I)V"),
-     NATIVE_METHOD(VMRuntime, setProcessPackageName, "(Ljava/lang/String;)V"),
-     NATIVE_METHOD(VMRuntime, setProcessDataDirectory, "(Ljava/lang/String;)V"),
-     NATIVE_METHOD(VMRuntime, bootCompleted, "()V"),
+     NATIVE_METHOD(VMRuntime, clampGrowthLimit, "()V"),

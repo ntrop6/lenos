@@ -1,17 +1,28 @@
-# Android 17 ART lab: boolean returns
+# Android 17 ART lab: managed and native method callbacks
 
-These are paired source patches for the first native primitive of the Doppel
-backend. `VMRuntime.setLenosDoppelBooleanResult(Method, int)` replaces the
-successful result of a managed, non-intrinsic boot-class boolean method inside
-the current debuggable app process. `0` and `1` set the result; `-1` removes the
-override. The JNI entry rejects the zygote, `system_server`, isolated processes,
-and non-debuggable apps.
+`VMRuntime.registerLenosDoppel` registers batches of reflected executables
+for the current app process. The JNI entry checks the UID range, boot-class
+dispatcher, calling class, signature and batch bounds. It rejects zygote,
+`system_server`, isolated processes and SDK sandboxes. Debuggability is not
+required. Registrations and their class loaders live until process exit.
 
-The implementation uses ART's method-exit instrumentation. It temporarily
-deoptimizes the app process so compiled callers cannot bypass the listener by
-inlining the method. Removing the last override removes the listener and its
-deoptimization request. This does not rewrite executable pages or require
-Magisk, Zygisk, or an SELinux policy change.
+The interpreter passes `[receiver, result, throwable, state, skip, ...args]`
+to `LenosDoppelRuntime.dispatch`. The manager APK supplies `LenosArtBackend`
+and Doppel's `XCore` in the app process. Before callbacks can change arguments
+or supply an early outcome. After callbacks run in reverse order and can
+replace a result or exception. The interpreter checks types when restoring
+arguments and returning to the caller. Nested calls from the original method
+are eligible; callbacks themselves suppress reentry on their thread.
+
+The first accepted batch requests process-wide interpretation to cover
+compiled callers with inlined targets. This can significantly slow apps and
+increase power use. The cost, compiled-call coverage and virtual-thread
+behavior are unmeasured. For native calls routed through `ArtMethod::Invoke`,
+ART constructs a shadow frame and dispatches the same callbacks. A one-shot
+marker lets the original execute through its normal JNI stub. Direct calls
+that bypass `Invoke` are outside this path. Abstract, intrinsic and proxy
+targets are unsupported. A rejected batch is bisected so one unsupported
+method does not discard the rest. Assignment counts do not measure coverage.
 
 Apply the patches together in a lab tree:
 
@@ -20,16 +31,31 @@ Apply the patches together in a lab tree:
 | `art.patch` | `art` | [`747707d6ce1c145f2249f120c692e0aeb2b8a257`](https://github.com/LineageOS/android_art/commit/747707d6ce1c145f2249f120c692e0aeb2b8a257) |
 | `libcore.patch` | `libcore` | [`13a47e53a9ac5072e65580636d4d002935e80294`](https://github.com/LineageOS/android_libcore/commit/13a47e53a9ac5072e65580636d4d002935e80294) |
 
-The device test is a debuggable ordinary-UID app built against the patched
-platform. First confirm `TextUtils.isDigitsOnly("a")` is `false`, register `1`
-for `TextUtils.isDigitsOnly(CharSequence)`, confirm it becomes `true`, and
-remove the override and confirm `false` again. A separate process should still
-return `false` while the first has its override. Test both direct and
-reflective calls, including a warmed call site.
+Apply the framework and manager patches from [the parent directory](../README.md)
+as well. With SELinux enforcing on Android 17 arm64, use two ordinary release
+apps under different UIDs. Compare first-launch Android ID and sensor results
+with a peer whose assignments were removed, then restart and retest. Check
+direct, reflective, warmed and precompiled calls, object/primitive/void
+outcomes, nested calls, exceptions and GC during callbacks. Repeat under a
+secondary user, after uninstall/reinstall and after an OTA. Verify an app
+cannot register its own dispatcher. Measure startup, sustained CPU, memory
+and frame times against an unmodified image before promotion.
 
-This is not connected to the [Doppel management lab](../README.md) or to a
-shipping lenOS profile. The patches cover one result type and successful
-returns. They do not yet marshal arguments, run Doppel callbacks, skip original
-methods, or change exceptions. Production integration also needs trusted
-per-app registration, a less costly way to handle compiled callers, and tests
-on the built Android 17 runtime with SELinux enforcing.
+## Synthetic end-to-end probe
+
+Copy `probe/` to a lab build directory, rename `Android.bp.in` to `Android.bp`
+and build `m LenosDoppelProbe`. Install the resulting APK as a normal data
+app, not a product package. It needs no permissions. Start it once with
+no custom rules assigned. Import `probe/hooks.json` through Doppel's hook
+editor, assign the `LenosProbe` group to the probe alone, then force-stop and
+relaunch. Remove the assignments, force-stop and repeat to check reversibility.
+
+| Output | Baseline | Assigned |
+|---|---|---|
+| Direct and reflective | `input` | `masked:local` |
+| Exception | `original exception` | `recovered` |
+| Native | `unbound` | `skipped` |
+
+`bad registers` indicates corruption of a wide argument. The unbound native
+method checks early return only; also test real JNI calls with and without a
+modified result. These are expected outcomes, not recorded device results.

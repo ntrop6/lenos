@@ -1,3 +1,100 @@
+diff --git a/core/java/android/app/LenosDoppelRuntime.java b/core/java/android/app/LenosDoppelRuntime.java
+new file mode 100644
+index 000000000..0cbfda6ca
+--- /dev/null
++++ b/core/java/android/app/LenosDoppelRuntime.java
+@@ -0,0 +1,76 @@
++// SPDX-License-Identifier: Apache-2.0
++package android.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.os.Process;
++import android.os.UserHandle;
++import android.util.Slog;
++
++import dalvik.system.PathClassLoader;
++import dalvik.system.VMRuntime;
++
++import java.io.File;
++import java.lang.reflect.Executable;
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Method;
++import java.util.function.BiConsumer;
++import java.util.function.Consumer;
++
++/** App-side entry. Only the verified system image supplies the privacy engine. @hide */
++final class LenosDoppelRuntime {
++    private static final String APK = "/system/app/LenosDoppel/LenosDoppel.apk";
++    private static boolean sStarted;
++    private static int sNext;
++    private static volatile BiConsumer<Integer, Object[]> sCallbacks;
++
++    static synchronized void start(Context context, ApplicationInfo info) {
++        final int uid = Process.myUid();
++        if (sStarted || info.uid != uid || !UserHandle.isApp(uid) || Process.isIsolated()
++                || Process.isSdkSandbox() || info.isSystemApp() || info.isUpdatedSystemApp()
++                || "sk.akano12.doppel".equals(info.packageName) || !new File(APK).isFile()) {
++            return;
++        }
++        sStarted = true;
++        try {
++            // Keep the engine and app class loaders separate. The engine uses the host
++            // context to resolve optional SDK classes. Never mark app-supplied dex trusted.
++            final ClassLoader loader = new PathClassLoader(APK, Context.class.getClassLoader());
++            final Class<?> entry = loader.loadClass("eu.faircode.xlua.LenosArtBackend");
++            @SuppressWarnings("unchecked")
++            final BiConsumer<Integer, Object[]> callbacks = (BiConsumer<Integer, Object[]>)
++                    entry.getConstructor(Consumer.class).newInstance(
++                            (Consumer<Executable[]>) LenosDoppelRuntime::register);
++            sCallbacks = callbacks;
++            entry.getMethod("start", Context.class).invoke(callbacks, context);
++        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
++            Slog.e("LenosDoppel", "Privacy engine startup failed", e);
++        }
++    }
++
++    private static synchronized void register(Executable[] targets) {
++        try {
++            Method callback = LenosDoppelRuntime.class.getDeclaredMethod(
++                    "dispatch", int.class, Object[].class, boolean.class);
++            // VMRuntime's private platform extension isn't in the module-library stubs.
++            VMRuntime.class.getDeclaredMethod("registerLenosDoppel", Method.class,
++                    Executable[].class, int.class).invoke(null, callback, targets, sNext);
++            sNext += targets.length;
++        } catch (InvocationTargetException e) {
++            if (e.getCause() instanceof IllegalArgumentException unsupported) {
++                throw unsupported;
++            }
++            throw new IllegalStateException("ART registration failed", e.getCause());
++        } catch (ReflectiveOperationException e) {
++            throw new IllegalStateException("Missing lenOS ART extension", e);
++        }
++    }
++
++    // Called by ART. Each nested invocation has its own frame; see lenos_doppel-inl.h.
++    private static void dispatch(int id, Object[] frame, boolean after) {
++        if (after != (frame[3] != null)) {
++            throw new IllegalStateException("Invalid privacy callback phase");
++        }
++        sCallbacks.accept(id, frame);
++    }
++}
+diff --git a/core/java/android/app/LoadedApk.java b/core/java/android/app/LoadedApk.java
+index 0539184b6..7eb1b18b7 100644
+--- a/core/java/android/app/LoadedApk.java
++++ b/core/java/android/app/LoadedApk.java
+@@ -1655,6 +1655,10 @@ public final class LoadedApk {
+                 // The network security config needs to be aware of multiple
+                 // applications in the same process to handle discrepancies
+                 callNetworkSecurityConfigProviderHandleNewApplication(appContext);
++                if (!forceDefaultAppClass && !allowDuplicateInstances
++                        && mPackageName.equals(ActivityThread.currentPackageName())) {
++                    LenosDoppelRuntime.start(appContext, mApplicationInfo);
++                }
+                 app = mActivityThread.mInstrumentation.newApplication(
+                         cl, appClass, appContext);
+                 appContext.setOuterContext(app);
 diff --git a/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java b/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java
 new file mode 100644
 index 000000000..1d866f65c
@@ -99,7 +196,7 @@ index 1c1754b29..f47f1b993 100644
 @@ -435,6 +435,8 @@ public class SettingsProvider extends ContentProvider {
      @EnabledSince(targetSdkVersion= Build.VERSION_CODES.CINNAMON_BUN)
      private static final long ENFORCE_READ_PERMISSION_FOR_BIOMETRIC_KEYGUARD_ENABLED = 232799723L;
- 
+
 +    private LenosDoppelBridge mLenosDoppel;
 +
      @Override
@@ -114,7 +211,7 @@ index 1c1754b29..f47f1b993 100644
              registerBroadcastReceivers();
              startWatchingUserRestrictionChanges();
 @@ -471,6 +474,9 @@ public class SettingsProvider extends ContentProvider {
- 
+
      @Override
      public Bundle call(String method, String name, Bundle args) {
 +        if (mLenosDoppel != null && LenosDoppelBridge.METHOD.equals(method)) {
@@ -158,5 +255,5 @@ index 1c1754b29..f47f1b993 100644
 +                    mLenosDoppel.onPackageRemoved(packageName, uid);
 +                }
              }
- 
+
              @Override
