@@ -1,0 +1,27 @@
+diff --git a/libart/src/main/java/dalvik/system/VMRuntime.java b/libart/src/main/java/dalvik/system/VMRuntime.java
+index f2c537c..ca20765 100644
+--- a/libart/src/main/java/dalvik/system/VMRuntime.java
++++ b/libart/src/main/java/dalvik/system/VMRuntime.java
+@@ -34,6 +34,7 @@ import dalvik.annotation.optimization.CriticalNative;
+ import dalvik.annotation.optimization.FastNative;
+ 
+ import java.lang.ref.FinalizerReference;
++import java.lang.reflect.Method;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.List;
+@@ -1132,6 +1133,14 @@ public final class VMRuntime {
+     @SystemApi(client = MODULE_LIBRARIES)
+     public static native void setDedupeHiddenApiWarnings(boolean dedupe);
+ 
++    /**
++     * Overrides a successful boolean return for one boot-class method in this lab app process.
++     * A value of {@code -1} removes the override; {@code 0} and {@code 1} select the return value.
++     *
++     * @hide
++     */
++    public static native void setLenosDoppelBooleanResult(Method method, int value);
++
+     /**
+      * Sets the package name of the app running in this process.
+      *

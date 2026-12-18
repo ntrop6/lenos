@@ -121,11 +121,8 @@ check_inputs() {
   [[ -d "$inputs" && ! -L "$inputs" ]] || die "$inputs is not a regular directory."
   if ! diff -qr "$vendor/config" "$inputs/config" >/dev/null ||
      ! diff -qr "$vendor/rro" "$inputs/rro" >/dev/null ||
-     ! diff -qr "$vendor/app/LenosCleanShare" "$inputs/app/LenosCleanShare" >/dev/null; then
+     ! diff -qr "$vendor/app" "$inputs/app" >/dev/null; then
     die "$inputs already exists with different contents. Back it up and move it before running setup."
-  fi
-  if [[ -e "$inputs/app/LenosOpsec" || -L "$inputs/app/LenosOpsec" ]]; then
-    die "$inputs contains the older Offline tile app. Back it up and move it before running setup."
   fi
 }
 

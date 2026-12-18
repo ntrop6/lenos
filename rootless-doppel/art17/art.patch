@@ -1,0 +1,124 @@
+diff --git a/runtime/native/dalvik_system_VMRuntime.cc b/runtime/native/dalvik_system_VMRuntime.cc
+index 7227cd9..a063812 100644
+--- a/runtime/native/dalvik_system_VMRuntime.cc
++++ b/runtime/native/dalvik_system_VMRuntime.cc
+@@ -23,8 +23,10 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
+ #endif
+ #include <inttypes.h>
+ #include <limits.h>
++#include <unistd.h>
+ 
+ #include <limits>
++#include <unordered_map>
+ 
+ #include "android-base/properties.h"
+ #include "android-base/stringprintf.h"
+@@ -47,6 +49,7 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
+ #include "gc/space/dlmalloc_space.h"
+ #include "gc/space/image_space.h"
+ #include "gc/task_processor.h"
++#include "instrumentation.h"
+ #include "intern_table.h"
+ #include "jit/jit.h"
+ #include "jni/java_vm_ext.h"
+@@ -564,6 +567,92 @@ static jboolean VMRuntime_isReadOnlyDynamicCodeLoadWwLogEnabled([[maybe_unused]]
+   return is_read_only_dynamic_code_load_ww_log_enabled();
+ }
+ 
++namespace {
++
++// First ART lab primitive: transform a successful primitive boolean return. No managed
++// callback or arbitrary code runs from an instrumentation event.
++class LenosDoppelBooleanResults final : public instrumentation::InstrumentationListener {
++ public:
++  void Set(ArtMethod* method, jint value) REQUIRES(Locks::mutator_lock_) {
++    auto* instrumentation = Runtime::Current()->GetInstrumentation();
++    const bool was_empty = results_.empty();
++    if (value < 0) {
++      results_.erase(method);
++    } else {
++      results_.insert_or_assign(method, value != 0);
++    }
++
++    if (was_empty && !results_.empty()) {
++      // Deoptimize callers as well as callees so AOT/JIT inlining cannot skip the exit event.
++      instrumentation->DeoptimizeEverything(kInstrumentationKey);
++      instrumentation->AddListener(this, instrumentation::Instrumentation::kMethodExited);
++    } else if (!was_empty && results_.empty()) {
++      instrumentation->RemoveListener(this, instrumentation::Instrumentation::kMethodExited);
++      instrumentation->UndeoptimizeEverything(kInstrumentationKey);
++    }
++  }
++
++  void MethodExited(Thread*, ArtMethod* method, instrumentation::OptionalFrame, JValue& result)
++      override REQUIRES_SHARED(Locks::mutator_lock_) {
++    const auto it = results_.find(method);
++    if (it != results_.end()) {
++      result.SetZ(it->second);
++    }
++  }
++
++  void MethodEntered(Thread*, ArtMethod*) override {}
++  void MethodUnwind(Thread*, ArtMethod*, uint32_t) override {}
++  void DexPcMoved(Thread*, Handle<mirror::Object>, ArtMethod*, uint32_t) override {}
++  void FieldRead(Thread*, ArtMethod*, uint32_t, ArtField*) override {}
++  void ExceptionThrown(Thread*, Handle<mirror::Throwable>) override {}
++  void ExceptionHandled(Thread*, Handle<mirror::Throwable>) override {}
++  void Branch(Thread*, ArtMethod*, uint32_t, int32_t) override {}
++
++ private:
++  static constexpr char kInstrumentationKey[] = "lenos-doppel-boolean-results";
++  // Only boot-class methods may be stored, so class unloading cannot invalidate these keys.
++  std::unordered_map<ArtMethod*, bool> results_ GUARDED_BY(Locks::mutator_lock_);
++};
++
++}  // namespace
++
++static void VMRuntime_setLenosDoppelBooleanResult(JNIEnv* env,
++                                                 jclass,
++                                                 jobject reflected_method,
++                                                 jint value) {
++  const Runtime* runtime = Runtime::Current();
++  // Android's per-user UID range. Deliberately excludes isolated and SDK sandbox UIDs.
++  const uid_t app_id = getuid() % 100000;
++  if (!kIsTargetBuild || !runtime->IsStarted() || runtime->IsZygote() ||
++      runtime->IsSystemServer() || !runtime->IsJavaDebuggableAtInit() ||
++      app_id < 10000 || app_id > 19999) {
++    env->ThrowNew(env->FindClass("java/lang/SecurityException"),
++                  "Doppel ART lab requires a debuggable app process");
++    return;
++  }
++
++  ArtMethod* method;
++  {
++    ScopedObjectAccess soa(env);
++    if (reflected_method == nullptr || value < -1 || value > 1) {
++      ThrowIllegalArgumentException("Expected a method and a value of -1, 0 or 1");
++      return;
++    }
++    method = ArtMethod::FromReflectedMethod(soa, reflected_method);
++    if (method->GetDeclaringClass()->GetClassLoader() != nullptr || !method->IsInvokable() ||
++        method->IsNative() || method->IsIntrinsic() ||
++        method->GetReturnTypePrimitive() != Primitive::kPrimBoolean) {
++      ThrowIllegalArgumentException("Expected a non-intrinsic, managed boot-class boolean method");
++      return;
++    }
++  }
++
++  ScopedSuspendAll suspend_all(__FUNCTION__);
++  // The listener has process lifetime, just like the boot-class methods it indexes.
++  static auto* results = new LenosDoppelBooleanResults;
++  results->Set(method, value);
++}
++
+ static JNINativeMethod gMethods[] = {
+     FAST_NATIVE_METHOD(VMRuntime, addressOf, "(Ljava/lang/Object;)J"),
+     NATIVE_METHOD(VMRuntime, bootClassPath, "()Ljava/lang/String;"),
+@@ -610,6 +699,7 @@ static JNINativeMethod gMethods[] = {
+     NATIVE_METHOD(VMRuntime, getCurrentInstructionSet, "()Ljava/lang/String;"),
+     CRITICAL_NATIVE_METHOD(VMRuntime, getSystemDaemonNiceness, "()I"),
+     NATIVE_METHOD(VMRuntime, setDedupeHiddenApiWarnings, "(Z)V"),
++    NATIVE_METHOD(VMRuntime, setLenosDoppelBooleanResult, "(Ljava/lang/reflect/Method;I)V"),
+     NATIVE_METHOD(VMRuntime, setProcessPackageName, "(Ljava/lang/String;)V"),
+     NATIVE_METHOD(VMRuntime, setProcessDataDirectory, "(Ljava/lang/String;)V"),
+     NATIVE_METHOD(VMRuntime, bootCompleted, "()V"),

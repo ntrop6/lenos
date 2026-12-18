@@ -16,7 +16,7 @@ class TestBuildSetup(unittest.TestCase):
         self.root = Path(tmp.name)
         self.tree = self.root / "Android source"
         self.patchkit = self.root / "patchkit"
-        for directory in ("tools", "config", "rro", "app/LenosCleanShare"):
+        for directory in ("tools", "config", "rro", "app/LenosCleanShare", "app/LenosPrivateData"):
             (self.patchkit / directory).mkdir(parents=True)
         for directory in ("build", "device/nothing/asteroids"):
             (self.tree / directory).mkdir(parents=True)
@@ -74,3 +74,4 @@ class TestBuildSetup(unittest.TestCase):
         self.assertIn("m -j6 bacon; experimental=1; play=0; root=none", log)
         self.assertTrue((self.tree / "vendor/lenos/app").is_dir())
         self.assertTrue((self.tree / "vendor/lenos/app/LenosCleanShare").is_dir())
+        self.assertTrue((self.tree / "vendor/lenos/app/LenosPrivateData").is_dir())

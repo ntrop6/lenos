@@ -9,6 +9,7 @@
 # AVB key and an unlocked bootloader still break Play Integrity/attestation.
 
 PRODUCT_PACKAGES += LenosCleanShare
+PRODUCT_PACKAGES += LenosPrivateData
 
 # Local-only personalization: the merged lenOS panel in Settings plus three
 # mutable SystemUI theme packs, their framework palettes, Quick Settings grid

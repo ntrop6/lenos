@@ -1,0 +1,322 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index a27c09f2..9dd97562 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -64,6 +64,10 @@ android {
+         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+     }
+ 
++    packaging {
++        resources.excludes += 'META-INF/xposed/**'
++    }
++
+     base {
+         archivesName = "Doppel-v${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
+     }
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index e6a45cb5..4f977f9d 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -5,9 +5,7 @@
+ -renamesourcefileattribute SourceFile
+ 
+ # Doppel
+-# XLuaModule is the entry point (META-INF/xposed/java_init.list),
+ # XHook and XParam are accessed from Lua scripts by reflection
+--keep class eu.faircode.xlua.XLuaModule { *; }
+ -keep class eu.faircode.xlua.XHook { *; }
+ -keep class eu.faircode.xlua.XParam { *; }
+ # Readable stack traces in the errors shown by the app, the code is small
+@@ -20,3 +18,12 @@
+ 
+ # The libxposed API is provided at runtime
+ -dontwarn io.github.libxposed.**
++
++# Direct lifecycle and transport entry points used by SettingsProvider.
++-keep public class eu.faircode.xlua.LenosDoppelService {
++    public <init>(android.content.Context, java.lang.String);
++    public android.os.Bundle call(java.lang.String, android.os.Bundle);
++    public android.database.Cursor query(java.lang.String, java.lang.String[]);
++    public void onUserRemoved(int);
++    public void onPackageRemoved(java.lang.String, int);
++}
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d7fb895c..a0198d65 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -20,7 +20,7 @@
+         android:allowBackup="false"
+         android:appCategory="productivity"
+         android:dataExtractionRules="@xml/data_extraction_rules"
+-        android:description="@string/app_description"
++        android:description="@string/lenos_lab_description"
+         android:enableOnBackInvokedCallback="true"
+         android:icon="@mipmap/ic_launcher"
+         android:label="@string/app_name"
+@@ -30,21 +30,11 @@
+         tools:ignore="DataExtractionRules"
+         tools:targetApi="33">
+ 
+-        <!-- The libxposed service delivers its binder through a provider with this authority. The one of the library
+-             takes it from any app, so ScopeProvider replaces it. Doppel's UI runs after unlock, so it need not start
+-             before, which would run ApplicationEx before credential storage. Not exported: the framework delivers as root
+-             or as system, which the activity manager lets reach any provider (ActivityManager.checkComponentPermission),
+-             and it refuses every other app before it starts the process of the provider (ContentProviderHelper
+-             .getContentProviderImpl, ActivityManagerService before Android 12), so no app starts Doppel through it -->
++        <!-- ROM management uses the platform SettingsProvider entry instead of an Xposed binder. -->
+         <provider
+             android:name="io.github.libxposed.service.XposedProvider"
+             android:authorities="${applicationId}.XposedService"
+             tools:node="remove" />
+-        <provider
+-            android:name=".ScopeProvider"
+-            android:authorities="${applicationId}.XposedService"
+-            android:directBootAware="false"
+-            android:exported="false" />
+ 
+         <!-- AppCompat keeps the language chosen in Settings before Android 13, which keeps it itself; never started -->
+         <service
+diff --git a/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java b/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java
+new file mode 100644
+index 00000000..8104fa62
+--- /dev/null
++++ b/app/src/main/java/eu/faircode/xlua/LenosDoppelService.java
+@@ -0,0 +1,104 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package eu.faircode.xlua;
++
++import android.content.Context;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageManager;
++import android.content.pm.Signature;
++import android.database.Cursor;
++import android.os.Binder;
++import android.os.Bundle;
++import android.os.Process;
++import android.os.RemoteException;
++import android.os.StrictMode;
++
++import java.util.HashSet;
++import java.util.Set;
++
++/** Entry point loaded from the system image by Android's SettingsProvider. */
++public final class LenosDoppelService {
++    private final Context context;
++
++    public LenosDoppelService(Context context, String imageApk) {
++        if (Process.myUid() != Process.SYSTEM_UID
++                || !"com.android.providers.settings".equals(context.getPackageName()))
++            throw new SecurityException("Doppel service requires SettingsProvider in system_server");
++
++        PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(
++                imageApk, PackageManager.GET_SIGNING_CERTIFICATES);
++        if (archive == null || !BuildConfig.APPLICATION_ID.equals(archive.packageName)
++                || archive.signingInfo == null || archive.getLongVersionCode() != BuildConfig.VERSION_CODE)
++            throw new IllegalStateException("Unexpected system-image Doppel APK");
++        Set<String> signers = new HashSet<>();
++        for (Signature signer : archive.signingInfo.getApkContentsSigners())
++            signers.add(signer.toCharsString());
++        if (signers.isEmpty())
++            throw new IllegalStateException("System-image Doppel APK has no signers");
++        this.context = context;
++        XLog.inSystemServer();
++        XProvider.imageApk = imageApk;
++        XProvider.moduleSigners = Set.copyOf(signers);
++    }
++
++    public Bundle call(String name, Bundle args) throws RemoteException {
++        // Check the original binder identity before opening the database or accepting arguments.
++        if (!XProvider.hasPermission(context))
++            return null;
++        if ("getVersion".equals(name)) {
++            Bundle result = new Bundle();
++            result.putInt("version", BuildConfig.VERSION_CODE);
++            return result;
++        }
++        openDatabase();
++        return XProvider.call(context, name, args, true);
++    }
++
++    public Cursor query(String name, String[] selection) throws RemoteException {
++        if (!XProvider.hasPermission(context))
++            return null;
++        openDatabase();
++        return XProvider.query(context, name, selection, true);
++    }
++
++    public void onUserRemoved(int userId) throws RemoteException {
++        requireSystemCaller();
++        if (userId <= 0 || !XDatabase.imageDatabaseExists())
++            return;
++        Bundle args = new Bundle();
++        args.putInt("user", userId);
++        args.putBoolean("removed", true);
++        call("clearData", args);
++        XNotify.forgetUser(userId);
++    }
++
++    public void onPackageRemoved(String packageName, int uid) throws RemoteException {
++        requireSystemCaller();
++        if (uid < 0 || !XDatabase.imageDatabaseExists())
++            return;
++        if (BuildConfig.APPLICATION_ID.equals(packageName)) {
++            Bundle args = new Bundle();
++            args.putInt("user", Util.getUserId(uid));
++            call("clearData", args);
++        } else {
++            Bundle args = new Bundle();
++            args.putString("packageName", packageName);
++            args.putInt("uid", uid);
++            args.putBoolean("settings", true);
++            call("clearApp", args);
++        }
++    }
++
++    private static void requireSystemCaller() {
++        if (Binder.getCallingUid() != Process.SYSTEM_UID)
++            throw new SecurityException("Doppel cleanup requires a system callback");
++    }
++
++    private void openDatabase() throws RemoteException {
++        StrictMode.ThreadPolicy saved = StrictMode.allowThreadDiskWrites();
++        try {
++            XProvider.loadData(context);
++        } finally {
++            StrictMode.setThreadPolicy(saved);
++        }
++    }
++}
+diff --git a/app/src/main/java/eu/faircode/xlua/XDatabase.java b/app/src/main/java/eu/faircode/xlua/XDatabase.java
+index 6c1336f8..73a32ae1 100644
+--- a/app/src/main/java/eu/faircode/xlua/XDatabase.java
++++ b/app/src/main/java/eu/faircode/xlua/XDatabase.java
+@@ -424,10 +424,19 @@ class XDatabase {
+         this.db = db;
+     }
+ 
+-    static XDatabase open() throws Throwable {
++    private static File imageDirectory() {
++        return new File(Environment.getDataDirectory(), "system_de/0/lenos_doppel");
++    }
++
++    static boolean imageDatabaseExists() {
++        return new File(imageDirectory(), "xlua.db").exists();
++    }
++
++    static XDatabase open(boolean imageService) throws Throwable {
+         File data = Environment.getDataDirectory();
+-        File dir = folder(new File(data, "system" + File.separator + "xlua"),
+-                new File(data, "system_de" + File.separator + "0" + File.separator + "xlua"));
++        File systemDe = new File(data, "system_de/0");
++        File dir = imageService ? imageDirectory()
++                : folder(new File(data, "system/xlua"), new File(systemDe, "xlua"));
+         File file = new File(dir, "xlua.db");
+         if (!dir.isDirectory() && !dir.mkdirs())
+             throw new IOException("Cannot create " + dir);
+diff --git a/app/src/main/java/eu/faircode/xlua/XProvider.java b/app/src/main/java/eu/faircode/xlua/XProvider.java
+index 6ebd6797..578ff1cc 100644
+--- a/app/src/main/java/eu/faircode/xlua/XProvider.java
++++ b/app/src/main/java/eu/faircode/xlua/XProvider.java
+@@ -114,7 +114,7 @@ class XProvider {
+         return Settings.System.CONTENT_URI;
+     }
+ 
+-    private static void loadData(Context context) throws RemoteException {
++    static void loadData(Context context) throws RemoteException {
+         boolean loaded = false;
+         try {
+             // Once everything is loaded the calls do not take this lock, which a write of a definition holds (their database
+@@ -128,7 +128,7 @@ class XProvider {
+                     // loaded, so a call which is running meanwhile never finds none.
+                     if (db == null || !db.isOpen()) {
+                         reload = true;
+-                        db = XDatabase.open();
++                        db = XDatabase.open(imageApk != null);
+                     }
+                     if (hooks == null || reload) {
+                         loadHooks(context);
+@@ -691,17 +691,19 @@ class XProvider {
+ 
+         // Built-in definitions, of the app also when it is removed for the owner but kept for a profile;
+         // looking up any user needs the permission of system server instead of the one of a hooked app calling
+-        PackageManager pm = context.getPackageManager();
+-        ApplicationInfo ai;
+-        long ident = Binder.clearCallingIdentity();
+-        try {
+-            ai = Util.getApplicationInfo(pm, BuildConfig.APPLICATION_ID, ReceiverPackage.MATCH_ANY_USER);
+-        } finally {
+-            Binder.restoreCallingIdentity(ident);
++        String apk = imageApk;
++        if (apk == null) {
++            long ident = Binder.clearCallingIdentity();
++            try {
++                apk = Util.getApplicationInfo(context.getPackageManager(), BuildConfig.APPLICATION_ID,
++                        ReceiverPackage.MATCH_ANY_USER).publicSourceDir;
++            } finally {
++                Binder.restoreCallingIdentity(ident);
++            }
+         }
+         // Thousands of definitions name a few hundred classes, each looked up once
+         final Map<String, String> resolved = new HashMap<>();
+-        for (XHook builtin : XHook.readHooks(ai.publicSourceDir)) {
++        for (XHook builtin : XHook.readHooks(apk)) {
+             builtin.resolveClassName(context, resolved);
+             builtins.put(builtin.getId(), builtin);
+             hooks.put(builtin.getId(), builtin);
+@@ -2110,6 +2112,7 @@ class XProvider {
+     // The signers of the module which system server loaded, read when it is ready (see XCore.hookAndroid) and never
+     // again: once the module is removed, any app can take its name until the next boot
+     static volatile Set<String> moduleSigners = null;
++    static volatile String imageApk = null;
+ 
+     private static boolean permitted(Context context, int callingUid, String[] packages) {
+         return permitted(callingUid, packages, moduleSigners, () -> getModuleSigners(context));
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index b39e722f..d98f3879 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,7 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <!-- The app and its license -->
+-    <string name="app_name" translatable="false">Doppel</string>
++    <string name="app_name" translatable="false">Doppel (management lab)</string>
++    <string name="lenos_lab_description" translatable="false">Doppel management test. App hooks are inactive.</string>
+     <string name="app_description">Privacy manager feeding apps fake data instead of real data</string>
+ 
+     <string name="title_license" translatable="false">
+diff --git a/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java b/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java
+index 607dc0a7..54fae12a 100644
+--- a/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java
++++ b/app/src/test/java/eu/faircode/xlua/ScopeProviderTest.java
+@@ -58,26 +58,17 @@ public class ScopeProviderTest {
+         assertEquals(0, provider.update(uri, null, null, null));
+     }
+ 
+-    // The provider of the library takes the service from any app, so only the one of the app may have the authority
++    // The lab build has no Xposed transport, including the provider contributed by the library manifest.
+     @Test
+-    public void theProviderOfTheLibraryIsReplaced() throws Exception {
++    public void theProviderOfTheLibraryIsRemoved() throws Exception {
+         String manifest = new String(Files.readAllBytes(Paths.get("src/main/AndroidManifest.xml")), StandardCharsets.UTF_8);
+         assertTrue(Pattern.compile("<provider\\s+android:name=\"io\\.github\\.libxposed\\.service\\.XposedProvider\"" +
+                 "[^>]*tools:node=\"remove\"").matcher(manifest).find());
+-        assertTrue(Pattern.compile("<provider\\s+android:name=\"\\.ScopeProvider\"" +
+-                "[^>]*android:authorities=\"\\$\\{applicationId}\\.XposedService\"").matcher(manifest).find());
+     }
+ 
+-    // An app which can reach the provider makes the activity manager start the process of Doppel, which not exported keeps
+-    // from every uid but the app's own, root and system, which the framework delivers as, see the manifest
+     @Test
+-    public void noAppReachesTheProvider() throws Exception {
++    public void theLabDoesNotDeclareAnXposedScopeProvider() throws Exception {
+         String manifest = new String(Files.readAllBytes(Paths.get("src/main/AndroidManifest.xml")), StandardCharsets.UTF_8);
+-        java.util.regex.Matcher provider = Pattern.compile("<provider\\s+android:name=\"\\.ScopeProvider\"[^>]*>").matcher(manifest);
+-        assertTrue(provider.find());
+-        assertTrue(provider.group(), provider.group().contains("android:exported=\"false\""));
+-        assertFalse(provider.group(), provider.group().contains("android:exported=\"true\""));
+-        // And it grants no access to its uris
+-        assertFalse(provider.group(), provider.group().contains("android:grantUriPermissions=\"true\""));
++        assertFalse(Pattern.compile("<provider\\s+android:name=\"\\.ScopeProvider\"").matcher(manifest).find());
+     }
+ }

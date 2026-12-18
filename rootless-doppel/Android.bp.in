@@ -1,0 +1,8 @@
+android_app_import {
+    name: "LenosDoppel",
+    apk: "Doppel-unsigned.apk",
+    certificate: "shared",
+    dex_preopt: {
+        enabled: false,
+    },
+}

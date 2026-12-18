@@ -54,6 +54,27 @@ new-install default. A secondary user with a screen lock can use **End
 this user session** to authenticate, return to Owner, and request that
 Android stop the user without delayed credential-storage locking.
 
+### Private app data
+
+**Private app data** is preinstalled and also linked from **Settings → lenOS →
+Privacy → Network and users**. lenOS hides standard contacts, calendar and call
+history provider reads from user-installed apps even after you grant the
+corresponding Android permission. Standard provider queries return empty results
+when the policy blocks them. Clipboard reads from another app return no clip.
+Existing and newly installed apps start restricted in each Android user.
+
+Select an app and allow real data for individual categories as needed. These
+exceptions are local to the current user and install, and cannot override
+Android permissions, device policy, or Secure Paste. The OS and preinstalled
+system apps keep their normal access, as does the default keyboard for paste.
+Apps that share a UID share a security boundary.
+
+This is inspired by [Doppel](https://github.com/akano12/Doppel). The native
+implementation needs neither root nor LSPosed. It does not fabricate location,
+IMEI, battery or system properties, intercept arbitrary app code, or block
+explicit URI grants. This policy covers reads, leaves writes under normal
+Android permissions, and does not erase data an app has already read.
+
 | Feature | Where | Notes |
 |---|---|---|
 | Up to 32 users/profiles | `device_nothing_asteroids/0007` | GrapheneOS parity: `config_multiuserMaximumUsers` raised 4 → 32 in the vendor overlay (the framework raw default is 1; the overlay is what ships). Each profile is its own encryption domain, so more profiles support stronger per-identity separation; the limit is a ceiling, not a default |
@@ -95,6 +116,19 @@ that UID clears the warning. Orbot in VPN mode can satisfy the same route
 check; Tor Browser does not tunnel other apps. The warning opens Android’s VPN
 settings. It does not inspect packets, detect Google sites in a browser, or
 block traffic. Google apps are not bundled.
+
+**VPN disconnect warning.** The VPN tile opens Android's VPN management
+dialog before disconnecting. It and Android Settings show which enabled
+Internet-capable apps in that user could gain direct access. This estimate
+uses the tunnel's UID coverage and accounts for whether the action removes
+lockdown. A VPN app's own controls and an unexpected tunnel drop do not show
+this confirmation.
+
+**Keep zero cached app processes.** In **Settings → lenOS → Privacy →
+Network and users**, an admin can set Android's cached-process limit to zero
+across users. The switch is off by default, persists across boots, and restores
+Android's ordinary limit selection when switched off. Running services, jobs,
+push and other work can still run; apps may reload more often.
 
 ## Lock, data and recovery
 

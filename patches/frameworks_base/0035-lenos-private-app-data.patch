@@ -1,0 +1,331 @@
+diff --git a/core/java/com/android/internal/privacy/LenosPrivateDataSettings.java b/core/java/com/android/internal/privacy/LenosPrivateDataSettings.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..03ce7e67ae4283f40f86ffd88f00e3db3a16e219
+--- /dev/null
++++ b/core/java/com/android/internal/privacy/LenosPrivateDataSettings.java
+@@ -0,0 +1,56 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The lenOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.internal.privacy;
++
++import android.content.ContentResolver;
++import android.content.pm.PackageInfo;
++import android.provider.Settings;
++
++/**
++ * Shared settings format for the lenOS private data policy and its system app.
++ *
++ * @hide
++ */
++public final class LenosPrivateDataSettings {
++    public static final int CONTACTS = 1;
++    public static final int CALENDAR = 1 << 1;
++    public static final int CALL_HISTORY = 1 << 2;
++    public static final int CLIPBOARD = 1 << 3;
++
++    private static final int ALL_GROUPS = CONTACTS | CALENDAR | CALL_HISTORY | CLIPBOARD;
++    private static final String KEY_PREFIX = "lenos_private_data_";
++
++    private LenosPrivateDataSettings() {}
++
++    public static boolean isPolicyKey(String key) {
++        return key != null && key.startsWith(KEY_PREFIX);
++    }
++
++    public static int allowedGroups(ContentResolver resolver, PackageInfo app, int userId) {
++        String value = Settings.Secure.getStringForUser(resolver, KEY_PREFIX + app.packageName,
++                userId);
++        // Do not inherit an exception from a previous install of the same package.
++        String generation = app.firstInstallTime + ":";
++        if (app.firstInstallTime <= 0 || value == null || !value.startsWith(generation)) {
++            return 0;
++        }
++        try {
++            int groups = Integer.parseInt(value.substring(generation.length()));
++            return (groups & ~ALL_GROUPS) == 0 ? groups : 0;
++        } catch (NumberFormatException e) {
++            return 0;
++        }
++    }
++
++    public static boolean setAllowedGroups(ContentResolver resolver, PackageInfo app, int userId,
++            int groups) {
++        groups &= ALL_GROUPS;
++        if (app.firstInstallTime <= 0) {
++            return false;
++        }
++        return Settings.Secure.putStringForUser(resolver, KEY_PREFIX + app.packageName,
++                groups == 0 ? null : app.firstInstallTime + ":" + groups, userId);
++    }
++}
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index 1c1754b29dfd4b8c6bffc71ca5626a86a78ee49e..9e282560f93c0f2673614c0ce289c9c0a16b80e3 100755
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -131,6 +131,7 @@ import com.android.internal.content.PackageMonitor;
+ import com.android.internal.display.BrightnessUtils;
+ import com.android.internal.display.RefreshRateSettingsUtils;
+ import com.android.internal.os.BackgroundThread;
++import com.android.internal.privacy.LenosPrivateDataSettings;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.providers.settings.SettingsState.Setting;
+ 
+@@ -2376,6 +2377,10 @@ public class SettingsProvider extends ContentProvider {
+      * Returns {@code true} if the specified secure setting should be accessible to the caller.
+      */
+     private boolean isSecureSettingAccessible(String name) {
++        if (LenosPrivateDataSettings.isPolicyKey(name)) {
++            return getContext().checkCallingOrSelfPermission(
++                    Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED;
++        }
+         return switch (name) {
+             case "bluetooth_address" ->
+                 // BluetoothManagerService for some reason stores the Android's Bluetooth MAC
+diff --git a/services/core/java/com/android/server/clipboard/ClipboardService.java b/services/core/java/com/android/server/clipboard/ClipboardService.java
+index e74bdbc8384a281965094a8de0e8921875002528..1d401be8c59c29cb641e116b69f57d54d3016426 100755
+--- a/services/core/java/com/android/server/clipboard/ClipboardService.java
++++ b/services/core/java/com/android/server/clipboard/ClipboardService.java
+@@ -115,9 +115,11 @@ import android.widget.Toast;
+ import com.android.internal.R;
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.privacy.LenosPrivateDataSettings;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.function.pooled.PooledLambda;
+ import com.android.server.LocalServices;
++import com.android.server.pm.permission.LenosPrivateDataPolicy;
+ import com.android.server.SystemService;
+ import com.android.server.UiThread;
+ import com.android.server.companion.virtual.VirtualDeviceManagerInternal;
+@@ -742,7 +744,9 @@ public class ClipboardService extends SystemService {
+                 final boolean readAllowedForPackage = clipboardReadAllowedForPackage(
+                         pkg, intendingUid, intendingUserId, isDefaultIme(intendingUserId, pkg));
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+-                if (!readAllowedForPackage && !isClipOwnerLocked(clipboard, intendingUid)) {
++                if (!isClipOwnerLocked(clipboard, intendingUid)
++                        && (!readAllowedForPackage
++                            || !privateDataAllowsClipboard(intendingUid, pkg))) {
+                     return null;
+                 }
+                 try {
+@@ -795,8 +799,13 @@ public class ClipboardService extends SystemService {
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+                 final ClipDescription description = (clipboard != null && clipboard.primaryClip != null)
+                         ? clipboard.primaryClip.getDescription() : null;
+-                if (description == null || readAllowedForPackage
+-                        || isClipOwnerLocked(clipboard, intendingUid)) {
++                if (description == null || isClipOwnerLocked(clipboard, intendingUid)) {
++                    return description;
++                }
++                if (!privateDataAllowsClipboard(intendingUid, callingPackage)) {
++                    return null;
++                }
++                if (readAllowedForPackage) {
+                     return description;
+                 }
+                 // Keep the mime types so paste affordances still work, but hide the clip
+@@ -831,7 +840,9 @@ public class ClipboardService extends SystemService {
+             }
+             synchronized (mLock) {
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+-                return clipboard != null && clipboard.primaryClip != null;
++                return clipboard != null && clipboard.primaryClip != null
++                        && (isClipOwnerLocked(clipboard, intendingUid)
++                            || privateDataAllowsClipboard(intendingUid, callingPackage));
+             }
+         }
+ 
+@@ -913,8 +924,13 @@ public class ClipboardService extends SystemService {
+                         isDefaultIme(intendingUserId, callingPackage));
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+                 if (clipboard != null && clipboard.primaryClip != null) {
+-                    if (!readAllowedForPackage && !isClipOwnerLocked(clipboard, intendingUid)) {
+-                        return true;
++                    if (!isClipOwnerLocked(clipboard, intendingUid)) {
++                        if (!privateDataAllowsClipboard(intendingUid, callingPackage)) {
++                            return false;
++                        }
++                        if (!readAllowedForPackage) {
++                            return true;
++                        }
+                     }
+                     CharSequence text = clipboard.primaryClip.getItemAt(0).getText();
+                     return text != null && text.length() > 0;
+@@ -944,7 +960,9 @@ public class ClipboardService extends SystemService {
+             }
+             synchronized (mLock) {
+                 Clipboard clipboard = getClipboardLocked(intendingUserId, intendingDeviceId);
+-                if (clipboard != null && clipboard.primaryClip != null) {
++                if (clipboard != null && clipboard.primaryClip != null
++                        && (isClipOwnerLocked(clipboard, intendingUid)
++                            || privateDataAllowsClipboard(intendingUid, callingPackage))) {
+                     return clipboard.mPrimaryClipPackage;
+                 }
+                 return null;
+@@ -1166,6 +1184,7 @@ public class ClipboardService extends SystemService {
+         if (clip == null && clipboard.primaryClip == null) {
+             return;
+         }
++        final int previousClipUid = clipboard.primaryClipUid;
+         clipboard.primaryClip = clip;
+         clipboard.mNotifiedUids.clear();
+         clipboard.mNotifiedTextClassifierUids.clear();
+@@ -1182,10 +1201,10 @@ public class ClipboardService extends SystemService {
+                 description.setTimestamp(System.currentTimeMillis());
+             }
+         }
+-        sendClipChangedBroadcast(clipboard);
++        sendClipChangedBroadcast(clipboard, previousClipUid);
+     }
+ 
+-    private void sendClipChangedBroadcast(Clipboard clipboard) {
++    private void sendClipChangedBroadcast(Clipboard clipboard, int previousClipUid) {
+         final long ident = Binder.clearCallingIdentity();
+         final int n = clipboard.primaryClipListeners.beginBroadcast();
+         try {
+@@ -1200,7 +1219,10 @@ public class ClipboardService extends SystemService {
+                             li.mAttributionTag,
+                             li.mUid,
+                             UserHandle.getUserId(li.mUid),
+-                            clipboard.deviceId)) {
++                            clipboard.deviceId)
++                            && (li.mUid == previousClipUid
++                                || isClipOwnerLocked(clipboard, li.mUid)
++                                || privateDataAllowsClipboard(li.mUid, li.mPackageName))) {
+                         clipboard.primaryClipListeners.getBroadcastItem(i)
+                                 .dispatchPrimaryClipChanged();
+                     }
+@@ -1306,7 +1328,7 @@ public class ClipboardService extends SystemService {
+         if (!links.getLinks().isEmpty()) {
+             clipboard.primaryClip.getItemAt(0).setTextLinks(links);
+         }
+-        sendClipChangedBroadcast(clipboard);
++        sendClipChangedBroadcast(clipboard, Process.NOBODY_UID);
+     }
+ 
+     @GuardedBy("mLock")
+@@ -1599,6 +1621,12 @@ public class ClipboardService extends SystemService {
+         return ExtSettings.ALLOW_CLIPBOARD_READ_BY_DEFAULT.get(getContext());
+     }
+ 
++    private boolean privateDataAllowsClipboard(int uid, String packageName) {
++        return isDefaultIme(UserHandle.getUserId(uid), packageName)
++                || LenosPrivateDataPolicy.allows(getContext(), uid, packageName,
++                        LenosPrivateDataSettings.CLIPBOARD);
++    }
++
+     /** lenOS: whether the caller owns the primary clip it is trying to read. */
+     @GuardedBy("mLock")
+     private static boolean isClipOwnerLocked(@Nullable Clipboard clipboard, int uid) {
+diff --git a/services/core/java/com/android/server/pm/permission/LenosPrivateDataPolicy.java b/services/core/java/com/android/server/pm/permission/LenosPrivateDataPolicy.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..868e29c8bc5d5ff53a891fa68357c092b8045d0d
+--- /dev/null
++++ b/services/core/java/com/android/server/pm/permission/LenosPrivateDataPolicy.java
+@@ -0,0 +1,69 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The lenOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.server.pm.permission;
++
++import android.Manifest;
++import android.annotation.Nullable;
++import android.content.AttributionSource;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageManager;
++import android.os.Binder;
++import android.os.Process;
++import android.os.UserHandle;
++
++import com.android.internal.privacy.LenosPrivateDataSettings;
++
++/** Additional read policy. An exception never grants an Android permission or an AppOp. */
++public final class LenosPrivateDataPolicy {
++    private LenosPrivateDataPolicy() {}
++
++    static int groupForPermission(String permission) {
++        return switch (permission) {
++            case Manifest.permission.READ_CONTACTS -> LenosPrivateDataSettings.CONTACTS;
++            case Manifest.permission.READ_CALENDAR -> LenosPrivateDataSettings.CALENDAR;
++            case Manifest.permission.READ_CALL_LOG -> LenosPrivateDataSettings.CALL_HISTORY;
++            default -> 0;
++        };
++    }
++
++    static boolean allows(Context context, AttributionSource source, int group) {
++        return allows(context, source.getUid(), source.getPackageName(), group);
++    }
++
++    public static boolean allows(Context context, int uid, @Nullable String packageName,
++            int group) {
++        if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) {
++            return uid >= 0;
++        }
++        final int userId = UserHandle.getUserId(uid);
++        final long identity = Binder.clearCallingIdentity();
++        try {
++            final PackageManager packages = context.getPackageManager();
++            if (packageName == null) {
++                final String[] names = packages.getPackagesForUid(uid);
++                if (names == null || names.length != 1) {
++                    return false;
++                }
++                packageName = names[0];
++            }
++            final PackageInfo app = packages.getPackageInfoAsUser(packageName, 0, userId);
++            final ApplicationInfo info = app.applicationInfo;
++            if (info == null || info.uid != uid) {
++                return false;
++            }
++            if (info.isSystemApp() || info.isUpdatedSystemApp()) {
++                return true;
++            }
++            return (LenosPrivateDataSettings.allowedGroups(context.getContentResolver(), app,
++                    userId) & group) != 0;
++        } catch (PackageManager.NameNotFoundException e) {
++            return false;
++        } finally {
++            Binder.restoreCallingIdentity(identity);
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/pm/permission/PermissionManagerService.java b/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
+index 7db394d87b74ef72f8a297b021cd546675cd9264..bda9de2ab5299132fb11b7df3b0d932033058fb9 100755
+--- a/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
++++ b/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
+@@ -1253,6 +1253,8 @@ public class PermissionManagerService extends IPermissionManager.Stub {
+                 boolean fromDatasource, int attributedOp) {
+             // Now let's check the identity chain...
+             final int op = AppOpsManager.permissionToOpCode(permission);
++            final int privateDataGroup = fromDatasource && forDataDelivery
++                    ? LenosPrivateDataPolicy.groupForPermission(permission) : 0;
+             final int attributionChainId =
+                     getAttributionChainId(startDataDelivery, attributionSource);
+             final boolean hasChain = attributionChainId != ATTRIBUTION_CHAIN_ID_NONE;
+@@ -1320,10 +1322,17 @@ public class PermissionManagerService extends IPermissionManager.Stub {
+                         attributionSource, next, fromDatasource, startDataDelivery, selfAccess,
+                         isLinkTrusted) : ATTRIBUTION_FLAGS_NONE;
+ 
+-                final int opMode = performOpTransaction(context, attributionSource.getToken(), op,
+-                        current, message, forDataDelivery, startDataDelivery, skipCurrentChecks,
+-                        selfAccess, singleReceiverFromDatasource, attributedOp,
+-                        proxyAttributionFlags, proxiedAttributionFlags, attributionChainId);
++                final boolean hidePrivateData = privateDataGroup != 0
++                        && ((!isDatasource
++                                && !LenosPrivateDataPolicy.allows(context, current, privateDataGroup))
++                            || (next != null
++                                && !LenosPrivateDataPolicy.allows(context, next, privateDataGroup)));
++                final int opMode = hidePrivateData ? AppOpsManager.MODE_IGNORED
++                        : performOpTransaction(context, attributionSource.getToken(), op,
++                                current, message, forDataDelivery, startDataDelivery,
++                                skipCurrentChecks, selfAccess, singleReceiverFromDatasource,
++                                attributedOp, proxyAttributionFlags, proxiedAttributionFlags,
++                                attributionChainId);
+ 
+                 if (startDataDelivery && opMode != AppOpsManager.MODE_ALLOWED) {
+                     // Current failed the perm check, so if we are part-way through an attr chain,

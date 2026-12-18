@@ -3,7 +3,7 @@
 from xml.etree import ElementTree
 import unittest
 
-from harness import LenosPatchTest, VENDOR
+from harness import LenosPatchTest, VENDOR, java_syntax_errors
 
 
 class TestNetworkPrivacy(LenosPatchTest):
@@ -97,3 +97,63 @@ class TestOfflineTile(LenosPatchTest):
             "UserManager.DISALLOW_CHANGE_WIFI_STATE", "UserManager.DISALLOW_CONFIG_BLUETOOTH",
             "WifiManager.WIFI_STATE_DISABLED", "BluetoothAdapter.STATE_OFF",
         )
+
+
+class TestPrivateDataPolicy(LenosPatchTest):
+    PROJECT = "frameworks/base"
+    PATCHES = [
+        "0001-ssaid-rotate-on-reinstall.patch",
+        "0015-lenos-secure-paste.patch",
+        "0033-lenos-screen-off-clipboard.patch",
+        "0035-lenos-private-app-data.patch",
+    ]
+
+    def test_rules_are_per_user_and_require_a_match_to_the_current_install(self):
+        policy = "services/core/java/com/android/server/pm/permission/LenosPrivateDataPolicy.java"
+        settings = "core/java/com/android/internal/privacy/LenosPrivateDataSettings.java"
+        self.assert_contains(policy, "UserHandle.getUserId(uid)",
+                             "getPackageInfoAsUser(packageName, 0, userId)", "info.uid != uid")
+        self.assert_contains(settings, "Settings.Secure.getStringForUser",
+                             "Settings.Secure.putStringForUser", "app.firstInstallTime",
+                             "!value.startsWith(generation)")
+        self.assert_contains(
+            "packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java",
+            "LenosPrivateDataSettings.isPolicyKey(name)",
+            "Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED",
+        )
+        for path in (policy, settings):
+            self.assert_java_syntax(path)
+
+    def test_policy_soft_denies_provider_reads_and_keeps_secure_paste(self):
+        permissions = "services/core/java/com/android/server/pm/permission/PermissionManagerService.java"
+        clipboard = "services/core/java/com/android/server/clipboard/ClipboardService.java"
+        self.assert_contains(
+            permissions,
+            "fromDatasource && forDataDelivery",
+            "hidePrivateData ? AppOpsManager.MODE_IGNORED",
+            "return PermissionChecker.PERMISSION_SOFT_DENIED;",
+        )
+        self.assert_contains(
+            clipboard,
+            "ExtSettings.ALLOW_CLIPBOARD_READ_BY_DEFAULT.get(getContext())",
+            "|| LenosPrivateDataPolicy.allows(getContext(), uid, packageName,",
+            "LenosPrivateDataSettings.CLIPBOARD",
+            "|| privateDataAllowsClipboard(li.mUid, li.mPackageName)",
+        )
+        self.assert_java_syntax(permissions)
+        self.assert_java_syntax(clipboard)
+
+
+class TestPrivateDataApp(unittest.TestCase):
+    def test_preinstalled_app_has_only_its_required_permissions(self):
+        source = VENDOR / "app/LenosPrivateData"
+        manifest = ElementTree.parse(source / "AndroidManifest.xml")
+        android = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual({p.get(android + "name") for p in manifest.findall("uses-permission")}, {
+            "android.permission.QUERY_ALL_PACKAGES",
+            "android.permission.WRITE_SECURE_SETTINGS",
+        })
+        self.assertIn("PRODUCT_PACKAGES += LenosPrivateData",
+                      (VENDOR / "config/lenos.mk").read_text())
+        self.assertEqual(java_syntax_errors(
+            source / "src/org/lenos/privatedata/PrivateDataActivity.java"), 0)

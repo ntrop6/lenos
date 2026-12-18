@@ -32,3 +32,6 @@
 0032-lenos-network-privacy-defaults.patch
 0033-lenos-screen-off-clipboard.patch
 0034-lenos-offline-tile.patch
+0035-lenos-private-app-data.patch
+0036-lenos-vpn-disconnect-warning.patch
+0037-lenos-zero-cached-processes.patch

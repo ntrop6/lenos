@@ -59,7 +59,8 @@ setting "clipboard screen-off clear" clipboard_clear_on_screen_off
 setting "native debugging block" block_native_debugging
 
 printf '\nPackage paths:\n'
-for pkg in org.lenos.cleanshare com.android.systemui com.android.settings com.stevesoltys.seedvault; do
+for pkg in org.lenos.cleanshare org.lenos.privatedata com.android.systemui com.android.settings \
+        com.stevesoltys.seedvault; do
     path="$("$ADB" shell pm path "$pkg" 2>/dev/null | tr -d '\r' | head -n 1)"
     printf '%-32s %s\n' "$pkg" "${path:-<not installed>}"
 done
