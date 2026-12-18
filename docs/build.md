@@ -40,8 +40,15 @@ repo init -u https://github.com/LineageOS/android.git -b lineage-24.0
 mkdir -p .repo/local_manifests
 curl -fsSL -o .repo/local_manifests/asteroids.xml \
   https://raw.githubusercontent.com/NullDebris/manifest/main/asteroids-6.6-lineage-24.0.xml
+sed -i '/<manifest>/a\    <remote name="ntrop6" fetch="https://github.com/ntrop6/" />' .repo/local_manifests/asteroids.xml
+sed -i '/path="device\/nothing\/asteroids"/s/remote="nulldebris" revision="6.6\/lineage-24.0"/remote="ntrop6" revision="1c195623f6012da206563f5ed370dda68c489b2a"/' .repo/local_manifests/asteroids.xml
 repo sync -c -j"$(nproc --all)"
 ```
+
+The device override pins [ntrop6's asteroids tree](https://github.com/ntrop6/android_device_nothing_asteroids/tree/1c195623f6012da206563f5ed370dda68c489b2a).
+That fork currently labels this revision `6.6/lineage-23.2`. The device
+patches apply, but compatibility with the Android 17 platform still needs
+a build and a boot test. Keep the platform on `lineage-24.0`.
 
 The manifest tracks `kernel/nothing/sm7635-devicetrees` at `6.6/lineage-23.2`
 and `ParanoidGlyph`/`GlyphAdapter` at `lineage-23.1`/`15`. Those are the newest
@@ -80,7 +87,7 @@ discard local edits in the patched projects, so commit or save your work first.
 ```bash
 source build/envsetup.sh
 lunch lenos_asteroids-user
-mka bacon
+m bacon
 ```
 
 The build uses the signing and OTA setup configured in your tree. No signing

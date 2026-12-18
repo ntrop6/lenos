@@ -1,159 +1,70 @@
-# lenOS
+![lenOS 2 · Waka — Nothing Phone (3a) and (3a) Pro](docs/waka.svg)
 
-A personal LineageOS 24.0 build for the Nothing Phone (3a) and (3a) Pro
-(`asteroids`).
+# lenOS · Waka
 
-This repo is not a ROM distribution. It is the patch set and resources that
-make up the build. The LineageOS tree stays clean and every change is carried
-as an ordinary git patch, so the build can be reproduced and reviewed. If you
-have the same phone, you can build it too, or take only the changes you want.
+**Android 17 · LineageOS 24.0 · `asteroids`**
 
-lenOS is not affiliated with LineageOS, Nothing, or GrapheneOS. It is a
-personal project, not a supported product.
+lenOS is a personal Android build for keeping work, browsing and Google apps in separate users. It starts rootless and Google-free. Network access, private data and offline appearance settings live in **Settings → lenOS**.
 
-The experimental series is optional and even less tested. A normal build never
-applies it.
+[Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
 
-## What it changes
+> [!IMPORTANT]
+> **Bring-up in progress.** This repository contains source patches and build tools. No Waka OTA has been verified on either phone. Bootloader relocking is unsupported. An unlocked bootloader allows someone with physical access to replace the OS. Read the [device and verified boot notes](docs/flash-and-lock.md) before flashing.
 
-- strict DNS-over-TLS, non-Google time and captive-portal endpoints
-- hardened first-boot defaults, PIN scrambling, duress wipe, and memory clearing
-  on lock
-- no Google apps or services added; Updater, Jelly, Etar, Twelve, Recorder,
-  Glimpse and AudioFX are not installed
-- local-only personalization (theme packs, Quick Settings layout, notification
-  corners/dividers, status-bar clock size, motion controls, launcher grid/icon
-  shape/themed icons) in the merged lenOS panel inside Settings
-- optional extras behind `LENOS_EXPERIMENTAL=1`
+## What changes on the phone
 
-The full list, including what does not work, is in
-[`docs/features.md`](docs/features.md).
+| Area | Defaults and controls |
+| --- | --- |
+| **Network** | Strict Quad9 DNS-over-TLS. Internet time and connectivity probes start off. Choose whether new apps get Network access in each user. |
+| **Separate users** | Create Personal, Browsing or Google Apps users. Each has its own app data, permission choices and VPN configuration. |
+| **Private app data** | Ordinary apps get empty standard contacts, calendar and call-history reads by default. Cross-app clipboard access is restricted. Grant exceptions per app and category. |
+| **VPN visibility** | Local warnings flag recognized Google apps with a direct route and identify apps that could expose your IP before you disconnect through Android Settings. Use VPN lockdown to block traffic. |
+| **Offline controls** | The Owner can add the Offline tile. An optional device-wide limit keeps zero cached processes; active services and scheduled jobs can still run. |
+| **Appearance** | [Axion Theme Studio](docs/axion-ui.md) brings offline palettes, accent colors and previews into Settings. Customize Quick Settings, notifications and the launcher locally. |
 
-## Build
+The base omits Updater, Jelly, Etar, Twelve, Recorder, Glimpse and AudioFX. [Optional root packaging](docs/root.md) is a separate post-build step.
 
-Run `./lenos-1.0-shizuku.sh setup` for the numbered profile and build menu.
-It uses an existing LineageOS checkout; see [`docs/build.md`](docs/build.md)
-for the source setup and signing options.
+## Choose a build
 
-## Root and verified boot
+| Menu | Profile | What it adds |
+| --- | --- | --- |
+| **1** | [Stable](docs/features.md) | The default patch series. Start here for a Google-free build. |
+| **2** | [Sandboxed Google Play](docs/sandboxed-play.md) | Compatibility for ordinary Google-signed apps installed in a chosen user. No Google APKs are bundled. |
+| **3** | [Experimental](docs/experimental.md) | Additional privacy changes under development. Use a separate checkout from profile 2. |
 
-The default image is rootless: no `su`, BakaSU, KernelSU, or Magisk is
-included. Root is an explicit post-build option:
+### Build from source
+
+First [sync a compatible LineageOS tree](docs/build.md#1-get-a-compatible-tree). Clone this patchkit **outside** that tree:
 
 ```bash
-LENOS_ROOT=bakasu LENOS_ROOT_LKM=/path/to/kernelsu.ko \
-  ./lenos-1.0-shizuku.sh root-prepare
-LENOS_ROOT=bakasu ./lenos-1.0-shizuku.sh package
+git clone https://github.com/ntrop6/lenos.git
+cd lenos
+./lenos-1.0-shizuku.sh setup
 ```
 
-`bakasu` is the preferred profile and `kernelsu` is the fallback. The kernel
-module must be built against this tree's kernel; the pinned GKI module is only
-accepted with an explicit `LENOS_ALLOW_UNVALIDATED_LKM=1`. The build itself
-stays rootless. The post-build step verifies the base OTA against your
-configured OTA/AVB keys, patches `init_boot`, re-signs the OS AVB partitions with
-your key, and keeps the root manager as a separate APK. The default rootless
-packaging path verifies that the final `init_boot` is stock, so a pre-rooted base
-cannot be shipped accidentally. Root has not been boot-tested; see
-[`docs/root.md`](docs/root.md) for the exact pins and limitations.
+Choose a profile, then **1 Check setup**, **2 Prepare source** or **3 Prepare and build**. Supply the Android source path when asked. The build uses `lunch lenos_asteroids-user` and `m bacon`. Release signing is separate.
 
-The helper re-signs the OS AVB chain with your AVB/OTA keys via avbroot.
-Bootloader locking is manual and unsupported by the helper; the scripts never
-flash, wipe, or lock.
+### Android 17 runtime lab
 
-> **The default rootless build cannot be locked.** It ships no
-> OEMUnlockOnBoot or equivalent boot-failure guard, so the helper refuses to
-> produce a lock sequence for it. In practice the bootloader stays unlocked,
-> verified boot reports the orange state, and anyone with physical access can
-> replace the OS without wiping data. That weakens duress wipe, auto-BFU and the
-> kernel hardening against physical attackers. Do not treat this build as a
-> locked-device security boundary. Root does not make locking supported either.
-> The full lock checklist and its prerequisites are in
-> [`docs/flash-and-lock.md`](docs/flash-and-lock.md).
+The [rootless Doppel lab](rootless-doppel/README.md) connects Doppel’s rule manager to Android app startup and ART. It is **outside all three profiles**. The [runtime notes and probe](rootless-doppel/art17/README.md) describe callback coverage, process-wide interpretation costs and the tests still needed on Android 17. The standard Private app data controls work independently of this lab.
 
-## Build
+## Review and test
 
-You need a LineageOS 24.0 tree for `asteroids`, a working Android build
-environment, and your own signing setup. The patches were developed against the
-`6.6/lineage-24.0` device trees in the
-[NullDebris manifest](https://github.com/NullDebris/manifest). A tree that has
-drifted may need patch updates; the patch tool is strict and stops rather than
-applies with fuzz.
+| Path | Contents |
+| --- | --- |
+| [`patches/`](patches/) | Ordered changes grouped by upstream Android project |
+| [`config/`](config/) · [`rro/`](rro/) · [`sepolicy/`](sepolicy/) | Product configuration, resource overlays and SELinux policy |
+| [`app/`](app/) · [`tools/`](tools/) | System apps, patch tooling and build helpers |
+| [`tests/`](tests/) | Host checks for patch application, source and resources |
 
-Clone this repo into `vendor/lenos`, then check and apply the series:
-
-```bash
-git clone https://github.com/ntrop6/lenos.git vendor/lenos
-python3 vendor/lenos/tools/lenos-patch.py --tree . --check
-python3 vendor/lenos/tools/lenos-patch.py --tree . --apply
-```
-
-Build with your normal LineageOS flow, for example:
-
-```bash
-source build/envsetup.sh
-lunch lenos_asteroids-user
-mka bacon
-```
-
-The helper script in the repo root is optional. It automates a particular
-build/signing setup, pins the external signing wizard by SHA-256, and is not
-required to use the patches. Details are in [`docs/build.md`](docs/build.md).
-
-To return the tree to its pinned state:
-
-```bash
-python3 vendor/lenos/tools/lenos-patch.py --tree . --reset
-```
-
-## What is here
-
-- `patches/` — the default patch series, grouped by upstream project
-- `patches-experimental/` — optional second series, applied after the default one
-- `patches/packages_apps_Settings/` — the native lenOS panel merged into
-  Settings (appearance, motion, launcher and security controls)
-- `config/`, `rro/` — product configuration and privacy overlays
-- `docs/` — build notes, feature list, porting notes, local personalization, flashing safety
-- `experimental/` — opt-in app source, checks, and status notes
-- `tools/` — patch application, read-only verification helpers, and the pinned
-  opt-in root preparer
-- `tests/` — source-level and host-side tests for the patches
-
-The feature list and its honest limits are in
-[`docs/features.md`](docs/features.md). The long, rough porting notes are in
-[`docs/graphene-porting.md`](docs/graphene-porting.md).
-
-## Experimental work
-
-The optional series contains features that are source-complete but still need a
-build and a device to validate. It applies only after the default series and is
-selected with `LENOS_EXPERIMENTAL=1`. The bionic hardened-thread-stack
-experiment is part of this series; the stable/default build keeps the stock
-thread mapping. See
-[`docs/experimental.md`](docs/experimental.md) for the order, reset rules, and
-what remains untested.
-
-## Tests
-
-From the patchkit checkout, set `LENOS_WORKSPACE` to a pristine LineageOS tree
-and run:
+Run the source suite against a pristine compatible checkout:
 
 ```bash
 LENOS_WORKSPACE=/path/to/lineage bash tests/run-tests.sh
 ```
 
-The suite checks that every patch applies to the pinned sources and asserts the
-resulting code and resources. It does not build or boot Android.
+These checks do not boot Android. See [GrapheneOS porting notes](docs/graphene-porting.md), [experimental provenance](experimental/docs/provenance.md) and [Axion attribution](docs/axion-ui.md) for upstream sources and deviations.
 
-## Flashing
+## License and credits
 
-Nothing here flashes, wipes, or locks a phone. Flashing is destructive and can
-brick the device. Read [`docs/flash-and-lock.md`](docs/flash-and-lock.md) before
-using any build.
-
-## License
-
-Apache-2.0. See [`LICENSE`](LICENSE). Some patches are adapted from GrapheneOS;
-the sources and deviations are recorded in
-[`docs/graphene-porting.md`](docs/graphene-porting.md),
-[`experimental/docs/provenance.md`](experimental/docs/provenance.md), and the
-per-patch notes.
+The patchkit is [Apache-2.0](LICENSE). Upstream components retain their respective licenses, including [Doppel](https://github.com/akano12/Doppel) under GPL-3.0-or-later. lenOS is an independent project, unaffiliated with Nothing, LineageOS, GrapheneOS or AxionOS.

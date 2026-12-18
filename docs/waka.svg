@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-labelledby="title">
+  <title id="title">lenOS 2 · Waka — Android 17 for Nothing Phone (3a) and (3a) Pro</title>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.5" fill="#34413f"/></pattern>
+    <path id="wave" d="M510 280 Q690 280 805 130 T1110 60 T1370 0"/>
+  </defs>
+  <rect width="1200" height="280" rx="24" fill="#101615"/>
+  <path fill="url(#dots)" d="M510 0H1180V280H510Z"/>
+  <g fill="none" stroke="#9aeac6" stroke-width="4">
+    <use href="#wave" y="-72" opacity=".15"/><use href="#wave" y="-48" opacity=".3"/>
+    <use href="#wave" y="-24" opacity=".55"/><use href="#wave"/>
+    <use href="#wave" y="24"/><use href="#wave" y="48" opacity=".65"/>
+    <use href="#wave" y="72" opacity=".45"/><use href="#wave" y="96" opacity=".3"/>
+    <use href="#wave" y="120" opacity=".15"/>
+  </g>
+  <g font-family="system-ui,sans-serif">
+    <text x="64" y="67" fill="#9aeac6" font-family="monospace" font-size="22" letter-spacing="5">02 / WAKA</text>
+    <text x="57" y="174" fill="#f5faf7" font-size="112" font-weight="650" letter-spacing="-6">lenOS</text>
+    <text x="64" y="230" fill="#cbd9d4" font-size="25">Nothing Phone (3a) + (3a) Pro</text>
+  </g>
+</svg>
