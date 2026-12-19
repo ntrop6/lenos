@@ -119,10 +119,10 @@ index 7682d5082635aeaa6f36c555c51f0ab2c17932c6..8083f002c62d9bf786badd664107a909
              log(String.format("Rematched networks [computed %dms] [applied %dms] [issued %d]",
 diff --git a/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java b/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d5f948a13ec08966fc01ae04626723ed6d75cfe
+index 0000000000000000000000000000000000000000..6e8d9de011239659b1d6d8c0b1ebe127f7469327
 --- /dev/null
 +++ b/service/src/com/android/server/connectivity/GoogleAppNetworkWarning.java
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,176 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 lenOS
 + * SPDX-License-Identifier: Apache-2.0
@@ -159,6 +159,7 @@ index 0000000000000000000000000000000000000000..8d5f948a13ec08966fc01ae04626723e
 +    private final IntPredicate mHasDirectInternet;
 +    private final ConnectivityResources mResources;
 +    private final ArraySet<UserHandle> mWarnedUsers = new ArraySet<>();
++    private final ArraySet<UserHandle> mExposedUsers = new ArraySet<>();
 +    private final Runnable mRefresh = this::refresh;
 +    private List<GoogleApp> mApps;
 +    private boolean mStarted;
@@ -212,6 +213,9 @@ index 0000000000000000000000000000000000000000..8d5f948a13ec08966fc01ae04626723e
 +
 +    public void scheduleRefresh() {
 +        if (!mStarted || mRefreshScheduled) return;
++        // Package and user events invalidate mApps before scheduling. A pending
++        // cancellation must still run even after the last app has disappeared.
++        if (mApps != null && mApps.isEmpty() && mWarnedUsers.isEmpty()) return;
 +        mRefreshScheduled = true;
 +        mHandler.post(mRefresh);
 +    }
@@ -247,24 +251,29 @@ index 0000000000000000000000000000000000000000..8d5f948a13ec08966fc01ae04626723e
 +    private void refresh() {
 +        mRefreshScheduled = false;
 +        if (mApps == null) mApps = findApps();
-+        final ArraySet<UserHandle> exposedUsers = new ArraySet<>();
-+        for (GoogleApp app : mApps) {
-+            if (!exposedUsers.contains(app.user) && mHasDirectInternet.test(app.uid)) {
-+                exposedUsers.add(app.user);
++        // Reuse handler-confined storage, never route or permission decisions.
++        mExposedUsers.clear();
++        for (int i = 0; i < mApps.size(); i++) {
++            final GoogleApp app = mApps.get(i);
++            if (!mExposedUsers.contains(app.user) && mHasDirectInternet.test(app.uid)) {
++                mExposedUsers.add(app.user);
 +            }
 +        }
 +
-+        for (UserHandle user : exposedUsers) {
++        if (mExposedUsers.equals(mWarnedUsers)) return;
++        for (int i = 0; i < mExposedUsers.size(); i++) {
++            final UserHandle user = mExposedUsers.valueAt(i);
 +            if (!mWarnedUsers.contains(user)) showWarning(user);
 +        }
-+        for (UserHandle user : mWarnedUsers) {
-+            if (!exposedUsers.contains(user)) {
++        for (int i = 0; i < mWarnedUsers.size(); i++) {
++            final UserHandle user = mWarnedUsers.valueAt(i);
++            if (!mExposedUsers.contains(user)) {
 +                mContext.createContextAsUser(user, 0).getSystemService(NotificationManager.class)
 +                        .cancel(NOTIFICATION_TAG, NOTIFICATION_ID);
 +            }
 +        }
 +        mWarnedUsers.clear();
-+        mWarnedUsers.addAll(exposedUsers);
++        mWarnedUsers.addAll(mExposedUsers);
 +    }
 +
 +    private void showWarning(UserHandle user) {

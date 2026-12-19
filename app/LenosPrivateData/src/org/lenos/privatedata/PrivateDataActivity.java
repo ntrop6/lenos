@@ -36,6 +36,7 @@ public final class PrivateDataActivity extends Activity {
     };
 
     private final ExecutorService mWorker = Executors.newSingleThreadExecutor();
+    private volatile int mListGeneration;
     private ArrayAdapter<AppEntry> mApps;
     private TextView mStatus;
     private AlertDialog mChoices;
@@ -89,13 +90,17 @@ public final class PrivateDataActivity extends Activity {
     protected void onResume() {
         super.onResume();
         mStatus.setText(R.string.loading);
-        mWorker.execute(this::loadApps);
+        // Only supersede list scans. Never interrupt a queued privacy-setting write.
+        final int generation = ++mListGeneration;
+        mWorker.execute(() -> loadApps(generation));
     }
 
-    private void loadApps() {
+    private void loadApps(int generation) {
+        if (generation != mListGeneration) return;
         final PackageManager packages = getPackageManager();
         final List<AppEntry> entries = new ArrayList<>();
         for (PackageInfo app : packages.getInstalledPackages(0)) {
+            if (generation != mListGeneration) return;
             final ApplicationInfo info = app.applicationInfo;
             if (info == null || info.isSystemApp() || info.isUpdatedSystemApp()) {
                 continue;
@@ -109,9 +114,11 @@ public final class PrivateDataActivity extends Activity {
         entries.sort(Comparator.comparing((AppEntry entry) -> entry.label, Collator.getInstance())
                 .thenComparing(entry -> entry.app.packageName));
         runOnUiThread(() -> {
-            if (!isFinishing() && !isDestroyed()) {
+            if (generation == mListGeneration && !isFinishing() && !isDestroyed()) {
+                mApps.setNotifyOnChange(false);
                 mApps.clear();
                 mApps.addAll(entries);
+                mApps.notifyDataSetChanged();
                 mStatus.setText(R.string.empty);
             }
         });
@@ -175,7 +182,7 @@ public final class PrivateDataActivity extends Activity {
             // The list may have become stale, or the setting could not be written.
         }
         showError(R.string.save_failed);
-        loadApps();
+        loadApps(mListGeneration);
     }
 
     private void showError(int message) {
@@ -188,6 +195,7 @@ public final class PrivateDataActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        ++mListGeneration;
         if (mChoices != null) {
             mChoices.dismiss();
         }

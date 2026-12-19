@@ -708,10 +708,10 @@ index 0000000000000000000000000000000000000000..207ea8a04251efc6ccfcd88d0f17e0d0
 +}
 diff --git a/src/com/android/settings/lenos/axion/AxionThemeStudio.kt b/src/com/android/settings/lenos/axion/AxionThemeStudio.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce40ec05d95aa5c075fe4ff44caa9c9cb023efd7
+index 0000000000000000000000000000000000000000..16ec9f5e6bbcf8376416787bce2174b92dd72d96
 --- /dev/null
 +++ b/src/com/android/settings/lenos/axion/AxionThemeStudio.kt
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,153 @@
 +/*
 + * Copyright (C) 2025-2026 AxionOS
 + *
@@ -792,20 +792,22 @@ index 0000000000000000000000000000000000000000..ce40ec05d95aa5c075fe4ff44caa9c9c
 +@Composable
 +private fun ThemeStudio() {
 +    val resolver = LocalContext.current.contentResolver
-+    fun readSettings(): JSONObject =
-+        JSONObject(Settings.Secure.getString(resolver, COLOR_SETTING).orEmpty().ifEmpty { "{}" })
++    fun readSettings(): String =
++        Settings.Secure.getString(resolver, COLOR_SETTING).orEmpty().ifEmpty { "{}" }
 +
 +    var current by remember {
-+        mutableStateOf(try { readSettings() } catch (_: JSONException) { JSONObject() })
++        mutableStateOf(try { JSONObject(readSettings()) } catch (_: JSONException) { JSONObject() })
 +    }
 +    var failed by remember { mutableStateOf(false) }
 +
 +    fun applyChange(change: (JSONObject) -> Unit) {
 +        // Re-read to preserve a different picker's keys or a wallpaper change.
 +        try {
-+            val updated = readSettings()
++            val original = readSettings()
++            val updated = JSONObject(original)
 +            change(updated)
-+            failed = !Settings.Secure.putString(resolver, COLOR_SETTING, updated.toString())
++            val encoded = updated.toString()
++            failed = encoded != original && !Settings.Secure.putString(resolver, COLOR_SETTING, encoded)
 +            if (!failed) current = updated
 +        } catch (_: JSONException) {
 +            failed = true
