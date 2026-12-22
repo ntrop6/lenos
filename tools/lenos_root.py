@@ -323,6 +323,73 @@ def verify_manager(path: Path, asset: dict[str, Any]) -> tuple[int, str]:
     return size, digest
 
 
+def latest_bakasu() -> dict[str, str]:
+    """Use GitHub's stable release pointer, including after a project rename."""
+    api = "https://api.github.com/repos/Baka-SU/BakaSU"
+
+    def read(endpoint):
+        with urllib.request.urlopen(api + endpoint, timeout=30) as response:
+            data = json.loads(response.read(1024 * 1024))
+        if not isinstance(data, dict):
+            raise RootError("unexpected BakaSU release response")
+        return data
+
+    release = read("/releases/latest")
+    tag = release.get("tag_name", "")
+    if (release.get("draft") is not False or release.get("prerelease") is not False
+            or not re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2}", tag)):
+        raise RootError("invalid BakaSU stable release")
+    assets = [a for a in release["assets"] if re.fullmatch(
+        rf"BakaSU_{re.escape(tag)}_[0-9]+-arm64-v8a-release\.apk", a["name"]
+    )]
+    if len(assets) != 1:
+        raise RootError("expected exactly one BakaSU ARM64 manager")
+    asset = assets[0]
+    url = f"https://github.com/Baka-SU/BakaSU/releases/download/{tag}/{asset['name']}"
+    if (asset["browser_download_url"] != url or not 0 < asset["size"] <= 64 * 1024**2
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset["digest"])):
+        raise RootError("invalid BakaSU release asset metadata")
+    commit = read("/commits/" + tag)["sha"]
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise RootError("invalid BakaSU commit")
+    return {"tag": tag, "source_commit": commit, "name": asset["name"],
+            "url": url, "sha256": asset["digest"].split(":")[1]}
+
+
+def check_bakasu_release(profile, cache_dir, source):
+    try:
+        release = latest_bakasu()
+    except (KeyError, ValueError, TypeError, OSError) as exc:
+        raise RootError(f"cannot establish latest stable BakaSU release: {exc}") from exc
+    manager = profile["manager"]
+    candidate = cache_dir / "releases" / release["sha256"]
+    apk = download(release["url"], candidate / release["name"], release["sha256"])
+    verify_manager(apk, manager)
+    host = source / "out/host/linux-x86"
+    java = source / "prebuilts/jdk/jdk21/linux-x86/bin/java"
+    result = subprocess.run([java, "-jar", host / "framework/apksigner.jar",
+                             "verify", "--print-certs", apk], capture_output=True, text=True)
+    signers = re.findall(r"certificate SHA-256 digest: ([a-f0-9]{64})", result.stdout)
+    if result.returncode or set(signers) != {manager["cert_sha256"]}:
+        raise RootError("latest BakaSU APK failed signature or signer verification")
+    with tempfile.NamedTemporaryFile(mode="w", dir=candidate, delete=False) as f:
+        json.dump(release, f, indent=2)
+        f.write("\n")
+    os.replace(f.name, candidate / "release.json")
+    print(f"Verified BakaSU {release['tag']} ({release['source_commit']}) at {candidate}",
+          file=sys.stderr)
+    if (release["source_commit"] != profile["source_commit"]
+            or release["sha256"] != manager["sha256"]):
+        raise RootError("latest BakaSU staged; active pins differ. Validate the matching "
+                        "kernel module and release payloads before packaging")
+    return 0
+
+
+def command_check_release(args):
+    _, profile = load_profiles(Path(args.profiles), "bakasu")
+    return check_bakasu_release(profile, Path(args.cache_dir), Path(args.source))
+
+
 def require_avbroot(path: Path) -> str:
     if not path.is_file() or not os.access(path, os.X_OK):
         raise RootError(f"missing executable avbroot: {path}")
@@ -637,6 +704,8 @@ def command_prepare(args: argparse.Namespace) -> int:
             raise RootError(f"{mode} LKM is not pinned for KMI {kmi}")
         lkm_source = "pinned-unvalidated"
         lkm_name = str(lkm_asset.get("name") or "kernelsu.ko")
+    if mode == "bakasu" and os.environ.get("LENOS_BAKASU_OFFLINE") != "1":
+        check_bakasu_release(profile, cache_dir, source)
     patcher = download(
         patcher_asset["url"],
         cache_dir / asset_filename(patcher_asset),
@@ -939,6 +1008,12 @@ def command_status(args: argparse.Namespace) -> int:
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    release = sub.add_parser("check-release", help="verify and stage the latest stable BakaSU APK")
+    release.add_argument("--cache-dir", required=True)
+    release.add_argument("--source", required=True)
+    release.add_argument("--profiles", default=str(DEFAULT_PROFILES))
+    release.set_defaults(func=command_check_release)
 
     prepare = sub.add_parser("prepare", help="patch init_boot from a signed base OTA")
     prepare.add_argument("--mode", required=True, choices=("bakasu", "kernelsu"))

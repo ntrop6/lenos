@@ -13,6 +13,24 @@ built against the kernel in this tree (see “Kernel module compatibility”
 below). The pinned GKI module is refused unless you also set
 `LENOS_ALLOW_UNVALIDATED_LKM=1`.
 
+### Release freshness
+
+`root-prepare` for BakaSU checks the official GitHub stable release before
+using its pinned payloads. It caches the ARM64 manager and release metadata
+by SHA-256, verifies the APK with Android's `apksigner` and requires the
+existing trusted signing certificate. Run this check independently with:
+
+```bash
+python3 tools/lenos_root.py check-release --source "$LENOS_SOURCE" --cache-dir "$LENOS_WORKSPACE/.root-cache"
+```
+
+The check needs the Android tree's built `apksigner.jar` and JDK 21. A new
+source commit or manager digest stops packaging after staging: the module
+and embedded payloads must match that release before promotion. Network
+failures do not silently select an older version. For a deliberately offline
+reproduction, `LENOS_BAKASU_OFFLINE=1` selects the pinned inputs with their
+normal hash and certificate checks. Rootless builds make no release request.
+
 This is not an official or supported root method. It changes the attack surface
 and it has not been boot-tested on hardware. Do not treat a successful
 `avbroot ota verify` as proof that the device will boot.
