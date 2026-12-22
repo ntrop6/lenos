@@ -27,7 +27,8 @@ Usage:
     lenos-patch.py --tree /path/to/lineage --require-applied
     lenos-patch.py --tree /path/to/lineage --experimental --require-applied
     lenos-patch.py --tree /path/to/lineage --sandboxed-play --apply
-    lenos-patch.py --list [--experimental | --sandboxed-play]
+    lenos-patch.py --tree /path/to/lineage --combined --check
+    lenos-patch.py --list [--experimental | --sandboxed-play | --combined]
 
 The experimental series is always applied **after** the stable 1.0 series and
 must be checked/applied separately. It is not part of a default build.
@@ -41,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lenos_projects import PROJECT_ALIASES, alias_for, project_for  # noqa: E402
@@ -49,6 +51,18 @@ HERE = Path(__file__).resolve().parent.parent  # vendor/lenos
 STABLE_PATCH_ROOT = HERE / "patches"
 EXPERIMENTAL_PATCH_ROOT = HERE / "patches-experimental"
 SANDBOXED_PLAY_PATCH_ROOT = HERE / "patches-sandboxed-play"
+COMBINED_ROOT = HERE / "combined"
+DOPPEL = HERE / "rootless-doppel"
+LAB_PATCHES = {
+    "frameworks/base": DOPPEL / "frameworks-base.patch",
+    "art": DOPPEL / "art17/art.patch",
+    "libcore": DOPPEL / "art17/libcore.patch",
+}
+COMBINED_FIXES = (
+    "build/release", "device/nothing/asteroids", "frameworks/base", "hardware/nothing",
+    "packages/apps/Settings", "packages/modules/Permission", "packages/modules/Wifi",
+    "vendor/lineage", "vendor/nothing/asteroids",
+)
 
 
 def patch_root_for(experimental: bool) -> Path:
@@ -60,6 +74,8 @@ def patch_dir_for(project: str, root: Path) -> Path:
 
 
 def series(project: str, root: Path) -> list[Path]:
+    if root == COMBINED_ROOT:
+        return combined_series(project)
     pdir = patch_dir_for(project, root)
     sfile = pdir / "series"
     if not sfile.is_file():
@@ -76,7 +92,26 @@ def series(project: str, root: Path) -> list[Path]:
     return out
 
 
+def combined_series(project: str) -> list[Path]:
+    """Additional layers after stable, in the CP2A build's application order."""
+    stack = series(project, EXPERIMENTAL_PATCH_ROOT)
+    if project in LAB_PATCHES:
+        stack.append(LAB_PATCHES[project])
+    # Fix API declarations instead of lowering UNFLAGGED_API severity.
+    if project != "tools/metalava":
+        stack.extend(series(project, SANDBOXED_PLAY_PATCH_ROOT))
+    if project in COMBINED_FIXES:
+        stack.append(COMBINED_ROOT / (alias_for(project) + ".patch"))
+    for patch in stack:
+        if not patch.is_file():
+            raise SystemExit(f"ERROR: missing combined patch: {patch}")
+    return stack
+
+
 def projects(root: Path) -> list[str]:
+    if root == COMBINED_ROOT:
+        play = set(projects(SANDBOXED_PLAY_PATCH_ROOT)) - {"tools/metalava"}
+        return sorted(play.union(projects(EXPERIMENTAL_PATCH_ROOT), LAB_PATCHES, COMBINED_FIXES))
     out = []
     if not root.is_dir():
         return out
@@ -339,18 +374,29 @@ def main() -> int:
                                  help="use patches-experimental/ (apply after stable)")
     optional_series.add_argument("--sandboxed-play", action="store_true",
                                  help="use patches-sandboxed-play/ (apply after stable)")
+    optional_series.add_argument("--combined", action="store_true",
+                                 help="prepare the full CP2A Experimental + Doppel + Play lab")
     ap.add_argument("--with-stable", action="store_true",
                     help="check or prepare stable and the selected optional series together")
     args = ap.parse_args()
 
     root = (SANDBOXED_PLAY_PATCH_ROOT if args.sandboxed_play
             else patch_root_for(args.experimental))
+    if args.combined:
+        if args.project or args.reset or args.reverse or args.status or args.require_applied:
+            ap.error("--combined supports only full-stack --list, --check or --apply")
+        root = COMBINED_ROOT
+        args.with_stable = True
 
     if args.list:
-        for project in projects(root):
+        targets = projects(root)
+        if args.combined:
+            targets = sorted(set(targets) | set(projects(STABLE_PATCH_ROOT)))
+        for project in targets:
             if args.project and project not in args.project:
                 continue
-            for patch in series(project, root):
+            base = series(project, STABLE_PATCH_ROOT) if args.combined else []
+            for patch in base + series(project, root):
                 print(f"{project}\t{patch.name}")
         return 0
 
@@ -374,6 +420,19 @@ def main() -> int:
     if not targets:
         raise SystemExit("ERROR: no projects with a series file found in " + str(root))
 
+    if args.combined:
+        lab = tree / "vendor/lenos-doppel-lab"
+        for name in ("Android.bp", "Doppel-unsigned.apk"):
+            if not (lab / name).is_file() or not (lab / name).stat().st_size:
+                raise SystemExit(f"ERROR: missing Doppel lab input: {lab / name}")
+        manifest = ElementTree.parse(HERE / "config/sandboxed-play-manifest.xml")
+        for entry in manifest.findall("project"):
+            path = tree / entry.attrib["path"]
+            result = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"],
+                                    capture_output=True, text=True)
+            if (not (path / ".git").exists() or result.returncode
+                    or result.stdout.strip() != entry.attrib["revision"]):
+                raise SystemExit(f"ERROR: missing or wrong Play revision: {path}")
     if args.apply and args.sandboxed_play:
         required = list(targets)
         if not args.project and not args.reverse:

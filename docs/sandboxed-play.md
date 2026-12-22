@@ -1,7 +1,10 @@
 # Sandboxed Google Play on lenOS
 
 This is an opt-in Android 17 source integration. The regular lenOS product
-does not contain the compatibility stack or any Google APKs. The optional
+does not enable the compatibility stack. Audit vendor APKs separately: the
+asteroids vendor tree includes eSIM and Wi-Fi calling apps from Google.
+The [combined lab](../combined/README.md) excludes these and both Google
+hotword enrollment apps. The optional
 build adds GrapheneOS's GmsCompat framework, companion and support library.
 It does not add Play services, the Play Store, or Google Services Framework
 to the system image. Hardware and Play sign-in have not yet been tested
@@ -35,7 +38,8 @@ with this lenOS build.
    the build command. This adds `GmsCompat`, its required config and library,
    `AppCompatConfig`, and `LogViewer`. It also activates framework
    compatibility in the variant. Do not mix this stack with
-   `LENOS_EXPERIMENTAL`. Use a separate checkout for the regular build, or
+   `LENOS_EXPERIMENTAL` manually; use the separate combined lab for that
+   configuration. Use a separate checkout for the regular build, or
    remove only this stack with `--sandboxed-play --apply --reverse`.
 
 ## Installing and using Play

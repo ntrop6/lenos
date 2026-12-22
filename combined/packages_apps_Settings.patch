@@ -1,0 +1,22 @@
+diff --git a/src/com/android/settings/lenos/LenosDuressFragment.java b/src/com/android/settings/lenos/LenosDuressFragment.java
+index 5fab620..7b9b50e 100644
+--- a/src/com/android/settings/lenos/LenosDuressFragment.java
++++ b/src/com/android/settings/lenos/LenosDuressFragment.java
+@@ -255,10 +255,16 @@ public class LenosDuressFragment extends Fragment {
+     }
+ 
+     private void setStatus(int messageRes, boolean error) {
++        if (mStatus != null) {
++            setStatus(mStatus.getContext().getText(messageRes), error);
++        }
++    }
++
++    private void setStatus(CharSequence message, boolean error) {
+         if (mStatus == null) {
+             return;
+         }
+-        mStatus.setText(messageRes);
++        mStatus.setText(message);
+         mStatus.setTextColor(error ? resolveColor(android.R.attr.colorError,
+                 Color.RED) : resolveColor(android.R.attr.colorAccent,
+                 Color.GRAY));

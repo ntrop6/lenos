@@ -1,0 +1,31 @@
+diff --git a/asteroids-vendor.mk b/asteroids-vendor.mk
+index 6dfaeff..5484e32 100644
+--- a/asteroids-vendor.mk
++++ b/asteroids-vendor.mk
+@@ -26,7 +26,6 @@ PRODUCT_COPY_FILES += \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/init/vendor.qti.qccsyshal_aidl-service.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/vendor.qti.qccsyshal_aidl-service.rc \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/init/wfdservice.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/wfdservice.rc \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/permissions/advancedSample_camera_extensions.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/advancedSample_camera_extensions.xml \
+-    vendor/nothing/asteroids/proprietary/system_ext/etc/permissions/com.android.hotwordenrollment.common.util_WIDEBAND.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.android.hotwordenrollment.common.util_WIDEBAND.xml \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/permissions/com.qti.dpmframework.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.qti.dpmframework.xml \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/permissions/com.qti.qcc.vendor_qcc.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.qti.qcc.vendor_qcc.xml \
+     vendor/nothing/asteroids/proprietary/system_ext/etc/permissions/dpmapi.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/dpmapi.xml \
+@@ -1442,10 +1441,6 @@ PRODUCT_PACKAGES += \
+     uimremoteclient \
+     uimremoteserver \
+     AppDirectedSMSService \
+-    EuiccGoogle \
+-    HotwordEnrollmentXGoogleHEXAGON_WIDEBAND \
+-    HotwordEnrollmentYGoogleHEXAGON_WIDEBAND \
+-    WfcActivation \
+     QCC \
+     MyVerizonServices \
+     QtiTelephony \
+@@ -1460,7 +1455,6 @@ PRODUCT_PACKAGES += \
+     uimremoteclientlibrary \
+     uimremoteserverlibrary \
+     uimservicelibrary \
+-    com.android.hotwordenrollment.common.util_WIDEBAND \
+     com.qti.dpmframework \
+     dpmapi \
+     qcrilhook \

@@ -1,0 +1,34 @@
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 4521b4a..b122c35 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -214,7 +214,10 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 	}
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+-	invocationEnv := make(map[string]string)
++	// Blueprint expands Env as unquoted shell assignments in Go map order.
++	// Emit the local host limits as one fixed block so Siso sees a stable
++	// command across launches. Only literal settings belong in this block.
++	hostLimits := "4 GOMEMLIMIT=14GiB GOGC=30"
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,
+@@ -228,7 +231,7 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 		// sometimes by an order of magnitude depending on luck.
+ 		// The original reason for adding async preemption to Go is here:
+ 		// https://github.com/golang/proposal/blob/master/design/24543-non-cooperative-preemption.md
+-		invocationEnv["GODEBUG"] = "asyncpreemptoff=1"
++		hostLimits += " GODEBUG=asyncpreemptoff=1"
+ 	}
+ 
+ 	var allArgs []string
+@@ -254,7 +257,7 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 		// not consider changing the pool specified in a statement a change that's
+ 		// worth rebuilding for.
+ 		Console: os.Getenv("SOONG_UNBUFFERED_OUTPUT") == "1",
+-		Env:     invocationEnv,
++		Env:     map[string]string{"GOMAXPROCS": hostLimits},
+ 	}
+ }
+ 

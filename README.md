@@ -48,6 +48,8 @@ Choose a profile, then **1 Check setup**, **2 Prepare source** or **3 Prepare an
 
 The [rootless Doppel lab](rootless-doppel/README.md) connects Doppel’s rule manager to Android app startup and ART. It is **outside all three profiles**. The [runtime notes and probe](rootless-doppel/art17/README.md) describe callback coverage, process-wide interpretation costs and the tests still needed on Android 17. The standard Private app data controls work independently of this lab.
 
+The separate [Waka combined build](combined/README.md) layers Experimental, Sandboxed Play and the Doppel lab on Android 17 CP2A. It is an opt-in source integration, not a verified release.
+
 ## Review and test
 
 | Path | Contents |

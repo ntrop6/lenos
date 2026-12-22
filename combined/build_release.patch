@@ -1,0 +1,15 @@
+diff --git a/aconfig/cp2a/android.permission.flags/access_local_network_permission_enabled_flag_values.textproto b/aconfig/cp2a/android.permission.flags/access_local_network_permission_enabled_flag_values.textproto
+index e2e9efc..97ec693 100644
+--- a/aconfig/cp2a/android.permission.flags/access_local_network_permission_enabled_flag_values.textproto
++++ b/aconfig/cp2a/android.permission.flags/access_local_network_permission_enabled_flag_values.textproto
+@@ -4,3 +4,10 @@ flag_value {
+   state: ENABLED
+   permission: READ_ONLY
+ }
++
++flag_value {
++  package: "android.permission.flags"
++  name: "lenos_privacy_compat_apis"
++  state: ENABLED
++  permission: READ_ONLY
++}

@@ -1,0 +1,12 @@
+diff --git a/sepolicy/common/private/compat/202504/202504.ignore.cil b/sepolicy/common/private/compat/202504/202504.ignore.cil
+index ad4d3c1..9d0a2ab 100644
+--- a/sepolicy/common/private/compat/202504/202504.ignore.cil
++++ b/sepolicy/common/private/compat/202504/202504.ignore.cil
+@@ -5,4 +5,6 @@
+ (typeattribute new_objects)
+ (typeattributeset new_objects
+   ( new_objects
+-    sltntc))
++    sltntc
++    ;; Asteroids: ro.vendor.nothing.* has no corresponding 202504 public type.
++    vendor_nothing_feature_prop))

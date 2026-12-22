@@ -1,0 +1,1074 @@
+diff --git a/core/api/current.txt b/core/api/current.txt
+index a06e66ff8..2652d3099 100644
+--- a/core/api/current.txt
++++ b/core/api/current.txt
+@@ -253,7 +253,7 @@ package android {
+     field public static final String NFC = "android.permission.NFC";
+     field public static final String NFC_PREFERRED_PAYMENT_INFO = "android.permission.NFC_PREFERRED_PAYMENT_INFO";
+     field public static final String NFC_TRANSACTION_EVENT = "android.permission.NFC_TRANSACTION_EVENT";
+-    field public static final String OTHER_SENSORS = "android.permission.OTHER_SENSORS";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String OTHER_SENSORS = "android.permission.OTHER_SENSORS";
+     field @FlaggedApi("com.android.media.mediasession.flags.override_media_session_owner") public static final String OVERRIDE_MEDIA_SESSION_OWNER = "android.permission.OVERRIDE_MEDIA_SESSION_OWNER";
+     field public static final String OVERRIDE_WIFI_CONFIG = "android.permission.OVERRIDE_WIFI_CONFIG";
+     field public static final String PACKAGE_USAGE_STATS = "android.permission.PACKAGE_USAGE_STATS";
+@@ -389,9 +389,9 @@ package android {
+     field public static final String LOCATION = "android.permission-group.LOCATION";
+     field public static final String MICROPHONE = "android.permission-group.MICROPHONE";
+     field public static final String NEARBY_DEVICES = "android.permission-group.NEARBY_DEVICES";
+-    field public static final String NETWORK = "android.permission-group.NETWORK";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String NETWORK = "android.permission-group.NETWORK";
+     field public static final String NOTIFICATIONS = "android.permission-group.NOTIFICATIONS";
+-    field public static final String OTHER_SENSORS = "android.permission-group.OTHER_SENSORS";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String OTHER_SENSORS = "android.permission-group.OTHER_SENSORS";
+     field public static final String PHONE = "android.permission-group.PHONE";
+     field public static final String READ_MEDIA_AURAL = "android.permission-group.READ_MEDIA_AURAL";
+     field public static final String READ_MEDIA_VISUAL = "android.permission-group.READ_MEDIA_VISUAL";
+diff --git a/core/api/module-lib-current.txt b/core/api/module-lib-current.txt
+index af94bbb13..2f9442434 100644
+--- a/core/api/module-lib-current.txt
++++ b/core/api/module-lib-current.txt
+@@ -89,7 +89,7 @@ package android.app.admin {
+ 
+ package android.app.compat.gms {
+ 
+-  public class GmsModuleHooks {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class GmsModuleHooks {
+     method @Nullable public static String deviceConfigGetProperty(@NonNull String, @NonNull String);
+     method public static boolean deviceConfigSetProperties(@NonNull android.provider.DeviceConfig.Properties);
+     method public static boolean deviceConfigSetProperty(@NonNull String, @NonNull String, @Nullable String);
+@@ -157,7 +157,7 @@ package android.content.pm {
+ 
+ package android.ext {
+ 
+-  public class ConnectivityUtil {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class ConnectivityUtil {
+     method public static boolean isRegularAppWithLockdownVpnEnabled(@NonNull android.content.Context, int);
+     method public static boolean isSystem(@NonNull android.content.Context, int);
+   }
+diff --git a/core/api/system-current.txt b/core/api/system-current.txt
+index c872fd1e4..74657acaa 100644
+--- a/core/api/system-current.txt
++++ b/core/api/system-current.txt
+@@ -122,7 +122,7 @@ package android {
+     field public static final String BIND_WALLPAPER_EFFECTS_GENERATION_SERVICE = "android.permission.BIND_WALLPAPER_EFFECTS_GENERATION_SERVICE";
+     field public static final String BIND_WEARABLE_SENSING_SERVICE = "android.permission.BIND_WEARABLE_SENSING_SERVICE";
+     field public static final String BLUETOOTH_MAP = "android.permission.BLUETOOTH_MAP";
+-    field public static final String BLUETOOTH_PRIVILEGED_ANDROID_AUTO = "android.permission.BLUETOOTH_PRIVILEGED_ANDROID_AUTO";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String BLUETOOTH_PRIVILEGED_ANDROID_AUTO = "android.permission.BLUETOOTH_PRIVILEGED_ANDROID_AUTO";
+     field public static final String BRICK = "android.permission.BRICK";
+     field public static final String BRIGHTNESS_SLIDER_USAGE = "android.permission.BRIGHTNESS_SLIDER_USAGE";
+     field public static final String BROADCAST_CLOSE_SYSTEM_DIALOGS = "android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS";
+@@ -388,7 +388,7 @@ package android {
+     field public static final String READ_PRINT_SERVICES = "android.permission.READ_PRINT_SERVICES";
+     field public static final String READ_PRINT_SERVICE_RECOMMENDATIONS = "android.permission.READ_PRINT_SERVICE_RECOMMENDATIONS";
+     field public static final String READ_PRIVILEGED_PHONE_STATE = "android.permission.READ_PRIVILEGED_PHONE_STATE";
+-    field public static final String READ_PRIVILEGED_PHONE_STATE_ANDROID_AUTO = "android.permission.READ_PRIVILEGED_PHONE_STATE_ANDROID_AUTO";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String READ_PRIVILEGED_PHONE_STATE_ANDROID_AUTO = "android.permission.READ_PRIVILEGED_PHONE_STATE_ANDROID_AUTO";
+     field public static final String READ_PROJECTION_STATE = "android.permission.READ_PROJECTION_STATE";
+     field @FlaggedApi("android.companion.task_continuity") public static final String READ_REMOTE_TASKS = "android.permission.READ_REMOTE_TASKS";
+     field public static final String READ_RESTRICTED_STATS = "android.permission.READ_RESTRICTED_STATS";
+@@ -510,7 +510,7 @@ package android {
+     field public static final String WHITELIST_AUTO_REVOKE_PERMISSIONS = "android.permission.WHITELIST_AUTO_REVOKE_PERMISSIONS";
+     field public static final String WHITELIST_RESTRICTED_PERMISSIONS = "android.permission.WHITELIST_RESTRICTED_PERMISSIONS";
+     field public static final String WIFI_ACCESS_COEX_UNSAFE_CHANNELS = "android.permission.WIFI_ACCESS_COEX_UNSAFE_CHANNELS";
+-    field public static final String WIFI_PRIVILEGED_ANDROID_AUTO = "android.permission.WIFI_PRIVILEGED_ANDROID_AUTO";
++    field @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static final String WIFI_PRIVILEGED_ANDROID_AUTO = "android.permission.WIFI_PRIVILEGED_ANDROID_AUTO";
+     field public static final String WIFI_SET_DEVICE_MOBILITY_STATE = "android.permission.WIFI_SET_DEVICE_MOBILITY_STATE";
+     field public static final String WIFI_UPDATE_COEX_UNSAFE_CHANNELS = "android.permission.WIFI_UPDATE_COEX_UNSAFE_CHANNELS";
+     field public static final String WIFI_UPDATE_USABILITY_STATS_SCORE = "android.permission.WIFI_UPDATE_USABILITY_STATS_SCORE";
+@@ -1426,7 +1426,7 @@ package android.app {
+     method public boolean isStatusBarExpansionDisabled();
+   }
+ 
+-  public final class StorageScope {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class StorageScope {
+     ctor public StorageScope(@NonNull String, int);
+     method @NonNull public static android.content.Intent createConfigActivityIntent(@NonNull String);
+     method @NonNull public static android.app.StorageScope[] deserializeArray(@NonNull android.content.pm.GosPackageState);
+@@ -2539,14 +2539,14 @@ package android.app.compat {
+ 
+ package android.app.compat.gms {
+ 
+-  public interface AndroidAutoPackageFlag {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface AndroidAutoPackageFlag {
+     field public static final int GRANT_AUDIO_ROUTING_PERM = 2; // 0x2
+     field public static final int GRANT_PERMS_FOR_ANDROID_AUTO_PHONE_CALLS = 3; // 0x3
+     field public static final int GRANT_PERMS_FOR_WIRED_ANDROID_AUTO = 0; // 0x0
+     field public static final int GRANT_PERMS_FOR_WIRELESS_ANDROID_AUTO = 1; // 0x1
+   }
+ 
+-  public final class GmsCompat {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class GmsCompat {
+     method public static void catchOrRethrow(@NonNull SecurityException);
+     method public static boolean hasPermission(@NonNull String);
+     method public static boolean isAndroidAuto();
+@@ -2555,7 +2555,7 @@ package android.app.compat.gms {
+     method public static boolean isEnabledFor(@NonNull String, int);
+   }
+ 
+-  public class GmsUtils {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class GmsUtils {
+     method @NonNull public static android.content.Intent createAppPlayStoreIntent(@NonNull String);
+   }
+ 
+@@ -4797,13 +4797,13 @@ package android.content.om {
+ 
+ package android.content.pm {
+ 
+-  public class AppPermissionUtils {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class AppPermissionUtils {
+     method public static boolean shouldSkipPermissionRequestDialog(@NonNull android.content.pm.GosPackageState, @NonNull String);
+     method public static boolean shouldSpoofPermissionRequestResult(@NonNull android.content.pm.GosPackageState, @NonNull String);
+   }
+ 
+   public class ApplicationInfo extends android.content.pm.PackageItemInfo implements android.os.Parcelable {
+-    method @NonNull public android.ext.AppInfoExt ext();
++    method @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") @NonNull public android.ext.AppInfoExt ext();
+     method @RequiresPermission(android.Manifest.permission.DELETE_PACKAGES) public boolean hasFragileUserData();
+     method public boolean isEncryptionAware();
+     method public boolean isInstantApp();
+@@ -4828,7 +4828,7 @@ package android.content.pm {
+     method @NonNull public final int getType();
+   }
+ 
+-  public final class GosPackageState implements android.os.Parcelable {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class GosPackageState implements android.os.Parcelable {
+     method @NonNull public android.content.pm.GosPackageState.Editor createEditor(@NonNull String, @NonNull android.os.UserHandle);
+     method @NonNull public android.content.pm.GosPackageState.Editor createEditor(@NonNull String, int);
+     method public int describeContents();
+@@ -4848,7 +4848,7 @@ package android.content.pm {
+     field @Nullable public final byte[] storageScopes;
+   }
+ 
+-  public static class GosPackageState.Editor {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public static class GosPackageState.Editor {
+     method @NonNull public android.content.pm.GosPackageState.Editor addFlag(int);
+     method @NonNull public android.content.pm.GosPackageState.Editor addPackageFlag(int);
+     method public boolean apply();
+@@ -4863,7 +4863,7 @@ package android.content.pm {
+     method @NonNull public android.content.pm.GosPackageState.Editor setStorageScopes(@Nullable byte[]);
+   }
+ 
+-  public interface GosPackageStateFlag {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface GosPackageStateFlag {
+     field public static final int CONTACT_SCOPES_ENABLED = 5; // 0x5
+     field public static final int STORAGE_SCOPES_ENABLED = 0; // 0x0
+   }
+@@ -5337,7 +5337,7 @@ package android.content.pm {
+     field @NonNull public static final android.os.Parcelable.Creator<android.content.pm.SignedPackage> CREATOR;
+   }
+ 
+-  public class SpecialRuntimePermAppUtils {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class SpecialRuntimePermAppUtils {
+     method public static boolean isInternetCompatEnabled();
+   }
+ 
+@@ -5776,7 +5776,7 @@ package android.debug {
+ 
+ package android.ext {
+ 
+-  public final class AppInfoExt implements android.os.Parcelable {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class AppInfoExt implements android.os.Parcelable {
+     ctor public AppInfoExt(int, int, long);
+     method public int describeContents();
+     method public static int getInitialPackageId();
+@@ -5788,11 +5788,11 @@ package android.ext {
+     field @NonNull public static final android.os.Parcelable.Creator<android.ext.AppInfoExt> CREATOR;
+   }
+ 
+-  public interface AppInfoExtFlag {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface AppInfoExtFlag {
+     field public static final int HAS_GMSCORE_CLIENT_LIBRARY = 0; // 0x0
+   }
+ 
+-  public interface DerivedPackageFlag {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface DerivedPackageFlag {
+     field public static final int DFLAGS_SET = 1; // 0x1
+     field public static final int EXPECTS_ACCESS_TO_MEDIA_FILES_ONLY = 4; // 0x4
+     field public static final int EXPECTS_ALL_FILES_ACCESS = 2; // 0x2
+@@ -5812,14 +5812,14 @@ package android.ext {
+     field public static final int HAS_WRITE_EXTERNAL_STORAGE_DECLARATION = 32; // 0x20
+   }
+ 
+-  public interface KnownSystemPackage {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface KnownSystemPackage {
+     field public static final int SETTINGS = 0; // 0x0
+     field public static final int SETUP_WIZARD = 3; // 0x3
+     field public static final int SHELL = 1; // 0x1
+     field public static final int SYSTEM_UI = 2; // 0x2
+   }
+ 
+-  public final class KnownSystemPackages {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class KnownSystemPackages {
+     method @NonNull public static android.ext.KnownSystemPackages get(@NonNull android.content.Context);
+     method @NonNull public String getById(int);
+     field @NonNull public final String contactsProvider;
+@@ -5832,7 +5832,7 @@ package android.ext {
+     field @NonNull public final String systemUi;
+   }
+ 
+-  public interface PackageId {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public interface PackageId {
+     field public static final int ANDROID_AUTO = 10; // 0xa
+     field public static final String ANDROID_AUTO_NAME = "com.google.android.projection.gearhead";
+     field public static final int EUICC_SUPPORT_PIXEL = 5; // 0x5
+@@ -5863,7 +5863,7 @@ package android.ext {
+ 
+ package android.ext.cscopes {
+ 
+-  public final class ContactScope implements android.os.Parcelable {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class ContactScope implements android.os.Parcelable {
+     ctor public ContactScope(int, long, @Nullable String, @Nullable String, @Nullable android.net.Uri);
+     method public int describeContents();
+     method public void writeToParcel(@NonNull android.os.Parcel, int);
+@@ -5880,7 +5880,7 @@ package android.ext.cscopes {
+     field public final int type;
+   }
+ 
+-  public class ContactScopesApi {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class ContactScopesApi {
+     method @NonNull public static android.content.Intent createConfigActivityIntent(@NonNull String);
+     field public static final String ACTION_NOTIFY_CONTENT_OBSERVERS = "android.ext.cscopes.action.NOTIFY_CONTENT_OBSERVERS";
+     field public static final String KEY_IDS = "ids";
+@@ -5892,7 +5892,7 @@ package android.ext.cscopes {
+     field public static final String SCOPED_CONTACTS_PROVIDER_AUTHORITY = "com.android.contacts.scoped";
+   }
+ 
+-  public final class ContactScopesStorage {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class ContactScopesStorage {
+     method public boolean add(int, long);
+     method @NonNull public static android.ext.cscopes.ContactScopesStorage deserialize(@NonNull android.content.pm.GosPackageState);
+     method public int getCount();
+@@ -5903,7 +5903,7 @@ package android.ext.cscopes {
+     field public static final int MAX_COUNT_PER_PACKAGE = 100; // 0x64
+   }
+ 
+-  public final class ContactsGroup implements android.os.Parcelable {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public final class ContactsGroup implements android.os.Parcelable {
+     ctor public ContactsGroup(long, @Nullable String, @Nullable String);
+     method public int describeContents();
+     method public void writeToParcel(@NonNull android.os.Parcel, int);
+@@ -5917,7 +5917,7 @@ package android.ext.cscopes {
+ 
+ package android.ext.settings {
+ 
+-  public class BoolSetting extends android.ext.settings.Setting<android.ext.settings.BoolSetting> {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class BoolSetting extends android.ext.settings.Setting<android.ext.settings.BoolSetting> {
+     ctor public BoolSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, boolean);
+     ctor public BoolSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, @NonNull java.util.function.Function<android.content.Context, Boolean>);
+     method public final boolean get(@NonNull android.content.Context);
+@@ -5925,14 +5925,14 @@ package android.ext.settings {
+     method public final boolean put(@NonNull android.content.Context, boolean);
+   }
+ 
+-  public class BoolSysProperty extends android.ext.settings.BoolSetting {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class BoolSysProperty extends android.ext.settings.BoolSetting {
+     ctor public BoolSysProperty(@NonNull String, boolean);
+     ctor public BoolSysProperty(@NonNull String, @NonNull java.util.function.Function<android.content.Context, Boolean>);
+     method public boolean get();
+     method public boolean put(boolean);
+   }
+ 
+-  public class IntSetting extends android.ext.settings.Setting<android.ext.settings.IntSetting> {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class IntSetting extends android.ext.settings.Setting<android.ext.settings.IntSetting> {
+     ctor public IntSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, int);
+     ctor public IntSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, int, @NonNull int...);
+     ctor public IntSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, @NonNull java.util.function.ToIntFunction<android.content.Context>);
+@@ -5943,7 +5943,7 @@ package android.ext.settings {
+     method public boolean validateValue(int);
+   }
+ 
+-  public class IntSysProperty extends android.ext.settings.IntSetting {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class IntSysProperty extends android.ext.settings.IntSetting {
+     ctor public IntSysProperty(@NonNull String, int);
+     ctor public IntSysProperty(@NonNull String, int, @NonNull int...);
+     ctor public IntSysProperty(@NonNull String, @NonNull java.util.function.ToIntFunction<android.content.Context>);
+@@ -5952,7 +5952,7 @@ package android.ext.settings {
+     method public boolean put(int);
+   }
+ 
+-  public abstract class Setting<SelfType extends android.ext.settings.Setting> {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public abstract class Setting<SelfType extends android.ext.settings.Setting> {
+     method public final boolean canObserveState();
+     method @NonNull public final String getKey();
+     method @NonNull public final android.ext.settings.Setting.Scope getScope();
+@@ -5961,13 +5961,13 @@ package android.ext.settings {
+     method public final void unregisterObserver(@NonNull android.content.Context, @NonNull Object);
+   }
+ 
+-  public enum Setting.Scope {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public enum Setting.Scope {
+     enum_constant public static final android.ext.settings.Setting.Scope GLOBAL;
+     enum_constant public static final android.ext.settings.Setting.Scope PER_USER;
+     enum_constant public static final android.ext.settings.Setting.Scope SYSTEM_PROPERTY;
+   }
+ 
+-  public class StringSetting extends android.ext.settings.Setting<android.ext.settings.StringSetting> {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class StringSetting extends android.ext.settings.Setting<android.ext.settings.StringSetting> {
+     ctor public StringSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, @NonNull String);
+     ctor public StringSetting(@NonNull android.ext.settings.Setting.Scope, @NonNull String, @NonNull java.util.function.Function<android.content.Context, String>);
+     method @NonNull public final String get(@NonNull android.content.Context);
+@@ -5976,7 +5976,7 @@ package android.ext.settings {
+     method public boolean validateValue(@NonNull String);
+   }
+ 
+-  public class StringSysProperty extends android.ext.settings.StringSetting {
++  @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") public class StringSysProperty extends android.ext.settings.StringSetting {
+     ctor public StringSysProperty(@NonNull String, @NonNull String);
+     ctor public StringSysProperty(@NonNull String, @NonNull java.util.function.Function<android.content.Context, String>);
+     method @NonNull public String get();
+@@ -12458,8 +12458,8 @@ package android.nfc.cardemulation {
+ package android.os {
+ 
+   public class BaseBundle {
+-    method @Nullable public Boolean getBoolean2(@NonNull String);
+-    method @Nullable public <T extends Number> T getNumber(@NonNull String);
++    method @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") @Nullable public Boolean getBoolean2(@NonNull String);
++    method @FlaggedApi("android.permission.flags.lenos_privacy_compat_apis") @Nullable public <T extends Number> T getNumber(@NonNull String);
+   }
+ 
+   public class BatteryManager {
+@@ -21932,3 +21932,4 @@ package android.window {
+   }
+ 
+ }
++
+diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
+index 3280b4339..091fa225e 100644
+--- a/core/java/android/app/ActivityThread.java
++++ b/core/java/android/app/ActivityThread.java
+@@ -1020,7 +1020,6 @@ public final class ActivityThread extends ClientTransactionHandler
+         @UnsupportedAppUsage
+         AppBindData() {
+         }
+-        Bundle extraArgs;
+         @UnsupportedAppUsage
+         LoadedApk info;
+         @UnsupportedAppUsage
+diff --git a/core/java/android/app/LoadedApk.java b/core/java/android/app/LoadedApk.java
+index bccf4c50e..392bf092a 100644
+--- a/core/java/android/app/LoadedApk.java
++++ b/core/java/android/app/LoadedApk.java
+@@ -1659,7 +1659,11 @@ public final class LoadedApk {
+                 // The network security config needs to be aware of multiple
+                 // applications in the same process to handle discrepancies
+                 callNetworkSecurityConfigProviderHandleNewApplication(appContext);
+-                if (!forceDefaultAppClass && !allowDuplicateInstances
++                // The dedicated GmsCompat helper must never load app-specific scripts.
++                final boolean isCompatHelper = GmsCompat.isEnabledFor(mApplicationInfo)
++                        && GmsCompat.gmsCompatProcessNameForPackage(mPackageName)
++                                .equals(Application.getProcessName());
++                if (!forceDefaultAppClass && !allowDuplicateInstances && !isCompatHelper
+                         && mPackageName.equals(ActivityThread.currentPackageName())) {
+                     LenosDoppelRuntime.start(appContext, mApplicationInfo);
+                 }
+diff --git a/core/java/android/app/NativeDebuggingBlock.java b/core/java/android/app/NativeDebuggingBlock.java
+index ac4973143..5e11e7c84 100644
+--- a/core/java/android/app/NativeDebuggingBlock.java
++++ b/core/java/android/app/NativeDebuggingBlock.java
+@@ -48,7 +48,8 @@ final class NativeDebuggingBlock {
+         if (appInfo == null || context == null) {
+             return;
+         }
+-        if (appInfo.isSystemApp() || appInfo.isUpdatedSystemApp() || appInfo.isDebuggable()
++        if (appInfo.isSystemApp() || appInfo.isUpdatedSystemApp()
++                || (appInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                 || appInfo.isProfileable()) {
+             return;
+         }
+diff --git a/core/java/android/app/StorageScope.java b/core/java/android/app/StorageScope.java
+index c9f1af124..3cd74bcdb 100644
+--- a/core/java/android/app/StorageScope.java
++++ b/core/java/android/app/StorageScope.java
+@@ -32,6 +32,7 @@ import java.io.DataOutputStream;
+ /**
+  * @hide
+  */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class StorageScope {
+     private static final String TAG = "StorageScope";
+diff --git a/core/java/android/app/compat/gms/AndroidAutoPackageFlag.java b/core/java/android/app/compat/gms/AndroidAutoPackageFlag.java
+index d4e46d4db..44e3a0f50 100644
+--- a/core/java/android/app/compat/gms/AndroidAutoPackageFlag.java
++++ b/core/java/android/app/compat/gms/AndroidAutoPackageFlag.java
+@@ -3,6 +3,7 @@ package android.app.compat.gms;
+ import android.annotation.SystemApi;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public interface AndroidAutoPackageFlag {
+     int GRANT_PERMS_FOR_WIRED_ANDROID_AUTO = 0;
+diff --git a/core/java/android/app/compat/gms/GmsCompat.java b/core/java/android/app/compat/gms/GmsCompat.java
+index 913c33eac..8566aae04 100644
+--- a/core/java/android/app/compat/gms/GmsCompat.java
++++ b/core/java/android/app/compat/gms/GmsCompat.java
+@@ -42,6 +42,7 @@ import com.android.internal.gmscompat.fileservice.GmsCoreFileServerClientHooks;
+  *
+  * @hide
+  */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class GmsCompat {
+     private static final String TAG = "GmsCompat/Core";
+diff --git a/core/java/android/app/compat/gms/GmsModuleHooks.java b/core/java/android/app/compat/gms/GmsModuleHooks.java
+index 1a334bd35..4d9087218 100644
+--- a/core/java/android/app/compat/gms/GmsModuleHooks.java
++++ b/core/java/android/app/compat/gms/GmsModuleHooks.java
+@@ -38,6 +38,7 @@ import com.android.internal.gmscompat.util.GmcActivityUtils;
+  *
+  * @hide
+  */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+ public class GmsModuleHooks {
+     private static final String TAG = "GmsCompat/MHooks";
+diff --git a/core/java/android/app/compat/gms/GmsUtils.java b/core/java/android/app/compat/gms/GmsUtils.java
+index e7fa4b937..340432503 100644
+--- a/core/java/android/app/compat/gms/GmsUtils.java
++++ b/core/java/android/app/compat/gms/GmsUtils.java
+@@ -7,6 +7,7 @@ import android.ext.PackageId;
+ import android.net.Uri;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class GmsUtils {
+ 
+diff --git a/core/java/android/content/pm/AppPermissionUtils.java b/core/java/android/content/pm/AppPermissionUtils.java
+index ba0c9ac5f..f2b59d685 100644
+--- a/core/java/android/content/pm/AppPermissionUtils.java
++++ b/core/java/android/content/pm/AppPermissionUtils.java
+@@ -26,6 +26,7 @@ import com.android.internal.gmscompat.GmsCompatConfig;
+ import com.android.internal.gmscompat.GmsHooks;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class AppPermissionUtils {
+ 
+diff --git a/core/java/android/content/pm/ApplicationInfo.java b/core/java/android/content/pm/ApplicationInfo.java
+index 57af3320f..152f44330 100644
+--- a/core/java/android/content/pm/ApplicationInfo.java
++++ b/core/java/android/content/pm/ApplicationInfo.java
+@@ -3218,6 +3218,7 @@ public class ApplicationInfo extends PackageItemInfo implements Parcelable {
+ 
+     /** @hide */
+     @SystemApi
++    @android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+     public @NonNull AppInfoExt ext() {
+         return ext;
+     }
+diff --git a/core/java/android/content/pm/GosPackageState.java b/core/java/android/content/pm/GosPackageState.java
+index 58b0a00af..8b8624221 100644
+--- a/core/java/android/content/pm/GosPackageState.java
++++ b/core/java/android/content/pm/GosPackageState.java
+@@ -31,6 +31,7 @@ import java.util.Objects;
+  *
+  * @hide
+  */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class GosPackageState implements Parcelable {
+     /** @hide */ public final long flagStorage1;
+@@ -297,6 +298,7 @@ public final class GosPackageState implements Parcelable {
+     /** @hide */ public static final int EDITOR_FLAG_KILL_UID_AFTER_APPLY = 1;
+     /** @hide */ public static final int EDITOR_FLAG_NOTIFY_UID_AFTER_APPLY = 1 << 1;
+ 
++    @android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+     public static class Editor {
+         private final String packageName;
+         private final int userId;
+diff --git a/core/java/android/content/pm/GosPackageStateFlag.java b/core/java/android/content/pm/GosPackageStateFlag.java
+index 79c05d167..9dd59de1c 100644
+--- a/core/java/android/content/pm/GosPackageStateFlag.java
++++ b/core/java/android/content/pm/GosPackageStateFlag.java
+@@ -7,6 +7,7 @@ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public interface GosPackageStateFlag {
+     /* SysApi */ int STORAGE_SCOPES_ENABLED = 0;
+diff --git a/core/java/android/content/pm/SpecialRuntimePermAppUtils.java b/core/java/android/content/pm/SpecialRuntimePermAppUtils.java
+index 764de1d3d..a70a2c202 100644
+--- a/core/java/android/content/pm/SpecialRuntimePermAppUtils.java
++++ b/core/java/android/content/pm/SpecialRuntimePermAppUtils.java
+@@ -20,6 +20,7 @@ package android.content.pm;
+ import android.annotation.SystemApi;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class SpecialRuntimePermAppUtils {
+ 
+diff --git a/core/java/android/ext/AppInfoExt.java b/core/java/android/ext/AppInfoExt.java
+index 4604ff0a7..10909ef93 100644
+--- a/core/java/android/ext/AppInfoExt.java
++++ b/core/java/android/ext/AppInfoExt.java
+@@ -7,6 +7,7 @@ import android.os.Parcel;
+ import android.os.Parcelable;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class AppInfoExt implements Parcelable {
+     /** @hide */
+diff --git a/core/java/android/ext/AppInfoExtFlag.java b/core/java/android/ext/AppInfoExtFlag.java
+index 917f24769..2cf4a5105 100644
+--- a/core/java/android/ext/AppInfoExtFlag.java
++++ b/core/java/android/ext/AppInfoExtFlag.java
+@@ -7,6 +7,7 @@ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public interface AppInfoExtFlag {
+     /* SysApi */ int HAS_GMSCORE_CLIENT_LIBRARY = 0;
+diff --git a/core/java/android/ext/ConnectivityUtil.java b/core/java/android/ext/ConnectivityUtil.java
+index a9f24f470..f177bbda1 100644
+--- a/core/java/android/ext/ConnectivityUtil.java
++++ b/core/java/android/ext/ConnectivityUtil.java
+@@ -26,6 +26,7 @@ import android.os.UserHandle;
+ import android.provider.Settings;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+ public class ConnectivityUtil {
+     private ConnectivityUtil() {}
+diff --git a/core/java/android/ext/DerivedPackageFlag.java b/core/java/android/ext/DerivedPackageFlag.java
+index 5258acf92..290e0d39d 100644
+--- a/core/java/android/ext/DerivedPackageFlag.java
++++ b/core/java/android/ext/DerivedPackageFlag.java
+@@ -7,6 +7,7 @@ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public interface DerivedPackageFlag {
+     // to distinguish between the case when no dflags are set and the case when dflags weren't calculated yet
+diff --git a/core/java/android/ext/KnownSystemPackage.java b/core/java/android/ext/KnownSystemPackage.java
+index bb88a92ed..688560e55 100644
+--- a/core/java/android/ext/KnownSystemPackage.java
++++ b/core/java/android/ext/KnownSystemPackage.java
+@@ -7,6 +7,7 @@ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public interface KnownSystemPackage {
+     int SETTINGS = 0;
+diff --git a/core/java/android/ext/KnownSystemPackages.java b/core/java/android/ext/KnownSystemPackages.java
+index 839f04c07..43eba7d46 100644
+--- a/core/java/android/ext/KnownSystemPackages.java
++++ b/core/java/android/ext/KnownSystemPackages.java
+@@ -8,6 +8,7 @@ import android.content.res.Resources;
+ import com.android.internal.R;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class KnownSystemPackages {
+     private static volatile KnownSystemPackages INSTANCE;
+diff --git a/core/java/android/ext/PackageId.java b/core/java/android/ext/PackageId.java
+index 222ec38be..ba631b5ff 100644
+--- a/core/java/android/ext/PackageId.java
++++ b/core/java/android/ext/PackageId.java
+@@ -3,6 +3,7 @@ package android.ext;
+ import android.annotation.SystemApi;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ // Int values that are assigned to packages in this interface can be retrieved at runtime from
+ // ApplicationInfo.ext().getPackageId() or from AndroidPackage.ext().getPackageId() (in system_server).
+diff --git a/core/java/android/ext/cscopes/ContactScope.java b/core/java/android/ext/cscopes/ContactScope.java
+index 8565a233c..06b85fd33 100644
+--- a/core/java/android/ext/cscopes/ContactScope.java
++++ b/core/java/android/ext/cscopes/ContactScope.java
+@@ -8,6 +8,7 @@ import android.os.Parcel;
+ import android.os.Parcelable;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class ContactScope implements Parcelable {
+     public static final int TYPE_GROUP = 0;
+diff --git a/core/java/android/ext/cscopes/ContactScopesApi.java b/core/java/android/ext/cscopes/ContactScopesApi.java
+index 044ccfae9..eb0cceae9 100644
+--- a/core/java/android/ext/cscopes/ContactScopesApi.java
++++ b/core/java/android/ext/cscopes/ContactScopesApi.java
+@@ -7,6 +7,7 @@ import android.content.Intent;
+ import android.provider.ContactsContract;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class ContactScopesApi {
+ 
+diff --git a/core/java/android/ext/cscopes/ContactScopesStorage.java b/core/java/android/ext/cscopes/ContactScopesStorage.java
+index 267aed4fd..e0b2299a5 100644
+--- a/core/java/android/ext/cscopes/ContactScopesStorage.java
++++ b/core/java/android/ext/cscopes/ContactScopesStorage.java
+@@ -16,6 +16,7 @@ import java.io.DataOutputStream;
+ import java.io.IOException;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class ContactScopesStorage {
+     private static final String TAG = "ContactScope";
+diff --git a/core/java/android/ext/cscopes/ContactsGroup.java b/core/java/android/ext/cscopes/ContactsGroup.java
+index 7445fc22e..4edef1ec8 100644
+--- a/core/java/android/ext/cscopes/ContactsGroup.java
++++ b/core/java/android/ext/cscopes/ContactsGroup.java
+@@ -7,6 +7,7 @@ import android.os.Parcel;
+ import android.os.Parcelable;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public final class ContactsGroup implements Parcelable {
+     public final long id;
+diff --git a/core/java/android/ext/settings/BoolSetting.java b/core/java/android/ext/settings/BoolSetting.java
+index fc6f808a7..c60f9185f 100644
+--- a/core/java/android/ext/settings/BoolSetting.java
++++ b/core/java/android/ext/settings/BoolSetting.java
+@@ -12,6 +12,7 @@ import android.content.Context;
+ import java.util.function.Function;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class BoolSetting extends Setting<BoolSetting> {
+     private boolean defaultValue;
+diff --git a/core/java/android/ext/settings/BoolSysProperty.java b/core/java/android/ext/settings/BoolSysProperty.java
+index 4ea251cb1..922b95a95 100644
+--- a/core/java/android/ext/settings/BoolSysProperty.java
++++ b/core/java/android/ext/settings/BoolSysProperty.java
+@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
+ import java.util.function.Function;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class BoolSysProperty extends BoolSetting {
+ 
+diff --git a/core/java/android/ext/settings/IntSetting.java b/core/java/android/ext/settings/IntSetting.java
+index bffc35ae7..8cea666e4 100644
+--- a/core/java/android/ext/settings/IntSetting.java
++++ b/core/java/android/ext/settings/IntSetting.java
+@@ -13,6 +13,7 @@ import android.content.Context;
+ import java.util.function.ToIntFunction;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class IntSetting extends Setting<IntSetting> {
+     private int defaultValue;
+diff --git a/core/java/android/ext/settings/IntSysProperty.java b/core/java/android/ext/settings/IntSysProperty.java
+index c8842ebb5..1fa46fa9f 100644
+--- a/core/java/android/ext/settings/IntSysProperty.java
++++ b/core/java/android/ext/settings/IntSysProperty.java
+@@ -8,6 +8,7 @@ import android.os.UserHandle;
+ import java.util.function.ToIntFunction;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class IntSysProperty extends IntSetting {
+ 
+diff --git a/core/java/android/ext/settings/Setting.java b/core/java/android/ext/settings/Setting.java
+index 236df65a6..4963c722d 100644
+--- a/core/java/android/ext/settings/Setting.java
++++ b/core/java/android/ext/settings/Setting.java
+@@ -20,10 +20,12 @@ import android.util.Log;
+ import java.util.function.Consumer;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public abstract class Setting<SelfType extends Setting> {
+ 
+     @SuppressLint("Enum")
++    @android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+     public enum Scope {
+         SYSTEM_PROPERTY, // android.os.SystemProperties, doesn't support state observers
+         GLOBAL, // android.provider.Settings.Global
+diff --git a/core/java/android/ext/settings/StringSetting.java b/core/java/android/ext/settings/StringSetting.java
+index 46fdf5a4e..b9c5e4c56 100644
+--- a/core/java/android/ext/settings/StringSetting.java
++++ b/core/java/android/ext/settings/StringSetting.java
+@@ -12,6 +12,7 @@ import android.content.Context;
+ import java.util.function.Function;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class StringSetting extends Setting<StringSetting> {
+     private String defaultValue;
+diff --git a/core/java/android/ext/settings/StringSysProperty.java b/core/java/android/ext/settings/StringSysProperty.java
+index c641426ca..9604874d4 100644
+--- a/core/java/android/ext/settings/StringSysProperty.java
++++ b/core/java/android/ext/settings/StringSysProperty.java
+@@ -8,6 +8,7 @@ import android.os.UserHandle;
+ import java.util.function.Function;
+ 
+ /** @hide */
++@android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+ @SystemApi
+ public class StringSysProperty extends StringSetting {
+ 
+diff --git a/core/java/android/os/BaseBundle.java b/core/java/android/os/BaseBundle.java
+index ab670c016..3dc3b049d 100644
+--- a/core/java/android/os/BaseBundle.java
++++ b/core/java/android/os/BaseBundle.java
+@@ -2016,6 +2016,7 @@ public class BaseBundle implements Parcel.ClassLoaderProvider {
+     /** @hide */
+     @SystemApi
+     @Nullable
++    @android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+     public <T extends Number> T getNumber(@NonNull String key) {
+         // get{Boolean,Byte,Short,Int,Long,Float,Double}() methods do not distinguish between
+         // absence of value and value being invalid, and do not allow reliably detecting these cases
+@@ -2028,6 +2029,7 @@ public class BaseBundle implements Parcel.ClassLoaderProvider {
+     @SystemApi
+     @Nullable
+     @SuppressLint("AutoBoxing")
++    @android.annotation.FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS)
+     public Boolean getBoolean2(@NonNull String key) {
+         // see getNumber()
+         unparcel();
+diff --git a/core/java/android/permission/flags.aconfig b/core/java/android/permission/flags.aconfig
+index 816a2fe3f..81bd272a1 100644
+--- a/core/java/android/permission/flags.aconfig
++++ b/core/java/android/permission/flags.aconfig
+@@ -1,6 +1,15 @@
+ package: "android.permission.flags"
+ container: "system"
+ 
++flag {
++    name: "lenos_privacy_compat_apis"
++    is_exported: true
++    is_fixed_read_only: true
++    namespace: "permissions"
++    description: "Expose the lenOS privacy permission and sandbox compatibility APIs to platform clients."
++    bug: "lenos-waka-api-lint"
++}
++
+ flag {
+     name: "device_aware_permission_apis_enabled"
+     is_exported: true
+@@ -753,4 +762,4 @@ flag {
+     namespace: "android_core_networking"
+     description: "Enable the new USE_LOOPBACK_INTERFACE install permission required for traffic on loopback interface."
+     bug: "430058614"
+-}
+\ No newline at end of file
++}
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index b08a5725c..ac0a1ae1f 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -13268,9 +13268,19 @@ public final class Settings {
+         public static final String THEME_CUSTOMIZATION_OVERLAY_PACKAGES =
+                 "theme_customization_overlay_packages";
+ 
+-        /** Whether new apps in this Android user receive Network by default. @hide */
++        /**
++         * Whether new apps in this Android user receive Network by default.
++         * @hide
++         */
+         public static final String LENOS_ALLOW_NEW_APP_NETWORK = "lenos_allow_new_app_network";
+ 
++        /**
++         * Block native debugging for eligible apps in this user on process start.
++         * @hide
++         */
++        @Readable
++        public static final String BLOCK_NATIVE_DEBUGGING = "block_native_debugging";
++
+         /**
+          * Indicates whether the nav bar is forced to always be visible, even in immersive mode.
+          * <p>Type: int (0 for false, 1 for true)
+@@ -13855,11 +13865,6 @@ public final class Settings {
+         public static final String ASSIST_HANDLES_LEARNING_EVENT_COUNT =
+                 "reminder_exp_learning_event_count";
+ 
+-        /**
+-         * Whether to show clipboard access notifications.
+-         *
+-         * @hide
+-         */
+         /**
+          * Whether the clipboard is cleared when the screen turns off.
+          *
+@@ -13872,6 +13877,11 @@ public final class Settings {
+         public static final String CLIPBOARD_CLEAR_ON_SCREEN_OFF =
+                 "clipboard_clear_on_screen_off";
+ 
++        /**
++         * Whether to show clipboard access notifications.
++         *
++         * @hide
++         */
+         public static final String CLIPBOARD_SHOW_ACCESS_NOTIFICATIONS =
+                 "clipboard_show_access_notifications";
+ 
+@@ -15711,7 +15721,10 @@ public final class Settings {
+         @Readable
+         public static final String NTP_SERVER = "ntp_server";
+ 
+-        /** Whether the device may contact network time servers. @hide */
++        /**
++         * Whether the device may contact network time servers.
++         * @hide
++         */
+         public static final String LENOS_NETWORK_TIME_ENABLED = "lenos_network_time_enabled";
+ 
+         /**
+@@ -17416,7 +17429,10 @@ public final class Settings {
+         @Readable
+         public static final String ACTIVITY_MANAGER_CONSTANTS = "activity_manager_constants";
+ 
+-        /** Whether lenOS keeps zero cached app processes. @hide */
++        /**
++         * Whether lenOS keeps zero cached app processes.
++         * @hide
++         */
+         public static final String LENOS_ZERO_CACHED_PROCESSES = "lenos_zero_cached_processes";
+ 
+         /**
+@@ -19588,17 +19604,6 @@ public final class Settings {
+         @Readable
+         public static final String HIDDEN_API_POLICY = "hidden_api_policy";
+ 
+-        /**
+-         * lenOS experimental: clear the process dumpable bit for newly started non-system,
+-         * non-debuggable, non-profileable app processes. This is a global approximation of
+-         * GrapheneOS's per-app native-debugging policy; it is off by default and is not a
+-         * replacement for SELinux or verified boot.
+-         *
+-         * @hide
+-         */
+-        @Readable
+-        public static final String BLOCK_NATIVE_DEBUGGING = "block_native_debugging";
+-
+         /**
+          * Flag for forcing {@link com.android.server.compat.OverrideValidatorImpl}
+          * to consider this a non-debuggable build.
+diff --git a/core/java/com/android/internal/widget/LockPatternUtils.java b/core/java/com/android/internal/widget/LockPatternUtils.java
+index 14889f7d6..4b9f728d6 100644
+--- a/core/java/com/android/internal/widget/LockPatternUtils.java
++++ b/core/java/com/android/internal/widget/LockPatternUtils.java
+@@ -37,7 +37,6 @@ import android.app.RemoteLockscreenValidationResult;
+ import android.app.RemoteLockscreenValidationSession;
+ import android.app.admin.DevicePolicyManager;
+ import android.app.admin.PasswordMetrics;
+-import android.app.admin.PasswordValidationError;
+ import android.app.trust.IStrongAuthTracker;
+ import android.app.trust.TrustManager;
+ import android.compat.annotation.UnsupportedAppUsage;
+diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
+index c2715e6b4..9f1b33160 100644
+--- a/core/res/AndroidManifest.xml
++++ b/core/res/AndroidManifest.xml
+@@ -2057,12 +2057,14 @@
+                 android:permissionFlags="allowedInPrivateComputeCore" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+ 
++    <!-- @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission-group android:name="android.permission-group.OTHER_SENSORS"
+         android:icon="@drawable/perm_group_location"
+         android:label="@string/permgrouplab_otherSensors"
+         android:description="@string/permgroupdesc_otherSensors"
+         android:priority="1000" />
+ 
++    <!-- @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission android:name="android.permission.OTHER_SENSORS"
+         android:permissionGroup="android.permission-group.UNDEFINED"
+         android:label="@string/permlab_otherSensors"
+@@ -2343,6 +2345,7 @@
+     <eat-comment />
+ 
+     <!-- lenOS (GrapheneOS): group for the runtime INTERNET permission -->
++    <!-- @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission-group android:name="android.permission-group.NETWORK"
+         android:icon="@drawable/perm_group_network"
+         android:label="@string/permgrouplab_network"
+@@ -2401,7 +2404,7 @@
+                 android:protectionLevel="signature|privileged|knownSigner"
+                 android:knownCerts="@array/wifi_known_signers" />
+ 
+-    <!--- @SystemApi @hide -->
++    <!-- @SystemApi @hide @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission android:name="android.permission.WIFI_PRIVILEGED_ANDROID_AUTO"
+                 android:protectionLevel="internal" />
+ 
+@@ -2770,7 +2773,7 @@
+     <permission android:name="android.permission.BLUETOOTH_PRIVILEGED"
+         android:protectionLevel="signature|privileged" />
+ 
+-    <!--- @SystemApi @hide -->
++    <!-- @SystemApi @hide @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission android:name="android.permission.BLUETOOTH_PRIVILEGED_ANDROID_AUTO"
+         android:protectionLevel="internal" />
+ 
+@@ -3479,7 +3482,7 @@
+         android:protectionLevel="signature|privileged|role"
+         android:permissionFlags="allowedInPrivateComputeCore" />
+ 
+-    <!-- @SystemApi @hide -->
++    <!-- @SystemApi @hide @FlaggedApi(android.permission.flags.Flags.FLAG_LENOS_PRIVACY_COMPAT_APIS) -->
+     <permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE_ANDROID_AUTO"
+         android:protectionLevel="internal" />
+ 
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index 3e01be744..c1c889ad0 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -4262,6 +4262,12 @@
+   <java-symbol type="string" name="notification_channel_system_time" />
+   <java-symbol type="string" name="notification_channel_device_admin" />
+   <java-symbol type="string" name="notification_channel_parental_controls" />
++  <java-symbol type="string" name="notification_channel_missing_permission" />
++  <java-symbol type="string" name="prototype_device_notification_title" />
++  <java-symbol type="string" name="prototype_device_notification_message" />
++  <java-symbol type="string" name="notification_action_dont_show_again" />
++  <java-symbol type="string" name="missing_sensors_permission_title" />
++  <java-symbol type="string" name="missing_sensors_permission_message" />
+   <java-symbol type="string" name="notification_channel_alerts" />
+   <java-symbol type="string" name="notification_channel_retail_mode" />
+   <java-symbol type="string" name="notification_channel_usb" />
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java b/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java
+index 1d866f65c..b17cc231e 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java
+@@ -31,8 +31,11 @@ final class LenosDoppelBridge {
+     private LenosDoppelBridge(Context context) throws ReflectiveOperationException {
+         // Never consult PackageManager for the executable path: an updated app can live in /data.
+         // Only this image APK gets a trusted class loader. Its libraries aren't shared with apps.
+-        ClassLoader loader = new BaseDexClassLoader(APK, null, null,
+-                Bundle.class.getClassLoader(), true);
++        // The trusted overload is present in libcore but omitted from the provider's stubs.
++        // Let create() reject an unavailable constructor rather than changing loader policy.
++        ClassLoader loader = BaseDexClassLoader.class.getConstructor(String.class, File.class,
++                String.class, ClassLoader.class, boolean.class)
++                .newInstance(APK, null, null, Bundle.class.getClassLoader(), true);
+         Class<?> entry = loader.loadClass("eu.faircode.xlua.LenosDoppelService");
+         mCall = entry.getMethod("call", String.class, Bundle.class);
+         mQuery = entry.getMethod("query", String.class, String[].class);
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
+index 8f16e85b1..1db2f1803 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
+@@ -24,7 +24,6 @@ import android.content.ContentResolver;
+ import android.content.ContentUris;
+ import android.content.ContentValues;
+ import android.database.Cursor;
+-import android.ext.settings.ExtSettings;
+ import android.graphics.Bitmap;
+ import android.graphics.Bitmap.CompressFormat;
+ import android.net.Uri;
+@@ -35,6 +34,7 @@ import android.os.Trace;
+ import android.os.UserHandle;
+ import android.provider.DocumentsContract;
+ import android.provider.MediaStore;
++import android.provider.Settings;
+ import android.util.Log;
+ import android.view.Display;
+ 
+@@ -390,7 +390,13 @@ public class ImageExporter {
+ 
+                 int width = mBitmap.getWidth();
+                 int height = mBitmap.getHeight();
+-                writeExif(mResolver, uri, mRequestId, width, height, mCaptureTime);
++                // SystemUI can export on behalf of another user. Require that owner's opt-in.
++                String timestampPreference = Settings.Secure.getStringForUser(mResolver,
++                        Settings.Secure.SCREENSHOT_TIMESTAMP_EXIF, mOwner.getIdentifier());
++                boolean includeTimestamp = "1".equals(timestampPreference)
++                        || "true".equals(timestampPreference);
++                writeExif(mResolver, uri, mRequestId, width, height,
++                        includeTimestamp ? mCaptureTime : null);
+                 throwIfInterrupted();
+ 
+                 if (mCustomSaveUri == null || customUriSaveFailed) {
+@@ -502,7 +508,7 @@ public class ImageExporter {
+     }
+ 
+     private static void writeExif(ContentResolver resolver, Uri uri, UUID requestId, int width,
+-            int height, ZonedDateTime captureTime) throws ImageExportException {
++            int height, @Nullable ZonedDateTime captureTime) throws ImageExportException {
+         Trace.beginSection("ImageExporter_writeExif");
+         ParcelFileDescriptor pfd = null;
+         try {
+@@ -517,10 +523,6 @@ public class ImageExporter {
+                 throw new ImageExportException(EXIF_READ_EXCEPTION, e);
+             }
+ 
+-            if (!ExtSettings.SCREENSHOT_TIMESTAMP_EXIF.get(resolver.getContext())) {
+-                captureTime = null;
+-            }
+-
+             updateExifAttributes(exif, requestId, width, height, captureTime);
+             try {
+                 exif.saveAttributes();
+diff --git a/services/core/java/com/android/server/locksettings/LockSettingsService.java b/services/core/java/com/android/server/locksettings/LockSettingsService.java
+index 3f28e09a4..93aa09f08 100644
+--- a/services/core/java/com/android/server/locksettings/LockSettingsService.java
++++ b/services/core/java/com/android/server/locksettings/LockSettingsService.java
+@@ -1332,6 +1332,10 @@ public class LockSettingsService extends ILockSettings.Stub {
+         }
+     }
+ 
++    Context getContext() {
++        return mContext;
++    }
++
+     private void checkWritePermission() {
+         checkAccessSecureStoragePermission("LockSettingsWrite");
+     }
+@@ -4255,7 +4259,7 @@ public class LockSettingsService extends ILockSettings.Stub {
+ 
+     @Override
+     public boolean hasDuressCredentials(LockscreenCredential ownerCredential) {
+-        checkPasswordHavePermission();
++        checkHavePermission();
+ 
+         try {
+             return mDuressPasswordHelper.hasDuressCredentials(ownerCredential);
+diff --git a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+index 70c723931..3175d13a1 100644
+--- a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
++++ b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+@@ -347,24 +347,6 @@ class AppIdPermissionPolicy : SchemePolicy() {
+         }
+     }
+ 
+-    private fun MutateStateScope.isImplicitSpecialRuntimeSplit(
+-        androidPackage: AndroidPackage,
+-        permissionName: String,
+-    ): Boolean {
+-        if (permissionName !in androidPackage.implicitPermissions) {
+-            return false
+-        }
+-
+-        val sourcePermissions = newState
+-            .externalState
+-            .implicitToSourcePermissions[permissionName]
+-            ?: return false
+-
+-        return sourcePermissions.anyIndexed { _, permission ->
+-            isSpecialRuntimePermission(permission)
+-        }
+-    }
+-
+     private fun MutateStateScope.isImplicitSpecialRuntimeSplit(
+         androidPackage: AndroidPackage,
+         permissionName: String,

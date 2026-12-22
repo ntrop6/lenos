@@ -1,0 +1,15 @@
+diff --git a/build/envsetup.sh b/build/envsetup.sh
+index 7a8d1d9..4bd81bf 100644
+--- a/build/envsetup.sh
++++ b/build/envsetup.sh
+@@ -12,7 +12,9 @@ function check_product()
+         echo "Couldn't locate the top of the tree. Try setting TOP." >&2
+         return
+     fi
+-    if (echo -n $1 | grep -q -e "^lineage_") ; then
++    if [[ "$1" == lenos_asteroids ]]; then
++        LINEAGE_BUILD=asteroids
++    elif (echo -n $1 | grep -q -e "^lineage_") ; then
+         LINEAGE_BUILD=$(echo -n $1 | sed -e 's/^lineage_//g')
+     else
+         LINEAGE_BUILD=

@@ -44,7 +44,9 @@ endif
 
 ifneq ($(filter 1 true yes,$(LENOS_SANDBOXED_PLAY)),)
 ifneq ($(filter 1 true yes,$(LENOS_EXPERIMENTAL)),)
-$(error Sandbox Play and the experimental patch series are not integrated together)
+ifneq ($(LENOS_COMBINED_PLAY),1)
+$(error Combined Experimental and Sandboxed Play requires the integrated build profile)
+endif
 endif
 PRODUCT_PACKAGES += GmsCompat AppCompatConfig LogViewer
 PRODUCT_PRODUCT_PROPERTIES += ro.lenos.sandboxed_play=true

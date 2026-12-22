@@ -1,0 +1,12 @@
+diff --git a/framework/java/android/net/wifi/WifiConfiguration.java b/framework/java/android/net/wifi/WifiConfiguration.java
+index cbc96eb..0e5d095 100644
+--- a/framework/java/android/net/wifi/WifiConfiguration.java
++++ b/framework/java/android/net/wifi/WifiConfiguration.java
+@@ -1919,6 +1919,7 @@ public class WifiConfiguration implements Parcelable {
+     /**
+      * Always use per-connection (non-persistent) MAC randomization for this network,
+      * bypassing the automatic framework decision. Added by lenOS, ported from GrapheneOS.
++     * @hide Internal Wi-Fi policy, not an application SDK option.
+      */
+     public static final int RANDOMIZATION_ALWAYS = 100;
+ 
