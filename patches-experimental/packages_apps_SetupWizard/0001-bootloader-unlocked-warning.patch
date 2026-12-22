@@ -25,7 +25,7 @@ index 9b80d6255f1321ebd383ae788a239447899f846e..1b1b6423407772ad989a12c733ad67fb
 +        }
      }
  
-     private fun MaterialButton.applyChipStyle(label: CharSequence) {
+     private fun fitBrandLogoToViewport() {
 diff --git a/app/src/main/res/drawable/bootloader_warning_background.xml b/app/src/main/res/drawable/bootloader_warning_background.xml
 new file mode 100644
 index 0000000000000000000000000000000000000000..a2c4043176ef79059bdb655c7098a4bc976d45cb
