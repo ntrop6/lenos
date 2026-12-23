@@ -100,7 +100,7 @@ new file mode 100644
 index 000000000..1d866f65c
 --- /dev/null
 +++ b/packages/SettingsProvider/src/com/android/providers/settings/LenosDoppelBridge.java
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,87 @@
 +/*
 + * SPDX-License-Identifier: Apache-2.0
 + */
@@ -112,7 +112,7 @@ index 000000000..1d866f65c
 +import android.os.Process;
 +import android.util.Slog;
 +
-+import dalvik.system.BaseDexClassLoader;
++import dalvik.system.PathClassLoader;
 +
 +import java.io.File;
 +import java.lang.reflect.InvocationTargetException;
@@ -133,9 +133,8 @@ index 000000000..1d866f65c
 +
 +    private LenosDoppelBridge(Context context) throws ReflectiveOperationException {
 +        // Never consult PackageManager for the executable path: an updated app can live in /data.
-+        // Only this image APK gets a trusted class loader. Its libraries aren't shared with apps.
-+        ClassLoader loader = new BaseDexClassLoader(APK, null, null,
-+                Bundle.class.getClassLoader(), true);
++        // Release ART rejects DexFile.setTrusted. Use the normal loader for this fixed image path.
++        ClassLoader loader = new PathClassLoader(APK, Bundle.class.getClassLoader());
 +        Class<?> entry = loader.loadClass("eu.faircode.xlua.LenosDoppelService");
 +        mCall = entry.getMethod("call", String.class, Bundle.class);
 +        mQuery = entry.getMethod("query", String.class, String[].class);
