@@ -397,8 +397,9 @@ See `build.md`. At minimum: `cmd overlay list --user 0` shows all three lenOS
 RROs enabled, `settings list global | grep -E "private_dns|ntp|captive"` shows
 the seeded values, `settings get global settings_reboot_after_timeout` shows
 `64800000` (or unset — the ExtSettings default is 18h),
-`getprop sys.auto_reboot_ctl` shows a timeout while the device is locked and
-`on_device_unlocked` right after unlocking, the lock-screen keypad is shuffled
+init logs `auto_reboot: started timer` on locking after first unlock and
+`auto_reboot: on_device_unlocked: stopped timer` on unlocking. `sys.auto_reboot_ctl`
+is a command consumed by init, not a stored property. The lock-screen keypad is shuffled
 on every appearance (`settings get secure lockscreen_scramble_pin_layout`
 unset means default on; `0` disables it), a newly saved Wi-Fi network shows
 per-connection random MAC and no DHCP hostname (network details),

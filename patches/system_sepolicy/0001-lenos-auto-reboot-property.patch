@@ -1,3 +1,11 @@
+diff --git a/private/init.te b/private/init.te
+--- a/private/init.te
++++ b/private/init.te
+@@ -522,3 +522,4 @@
+ # or a read that consumes the messages that were read.
+ allow init kernel:system syslog_mod;
++allow init self:global_capability2_class_set wake_alarm;
+ allow init self:global_capability2_class_set syslog;
 diff --git a/private/property.te b/private/property.te
 index 762f92d..7fda536 100644
 --- a/private/property.te

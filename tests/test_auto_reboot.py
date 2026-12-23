@@ -59,14 +59,14 @@ class TestAutoRebootInitTimer(LenosPatchTest):
             'HandlePowerctlMessage("reboot");',
         )
 
-    def test_timer_starts_with_the_property_service(self):
+    def test_timer_failure_cannot_abort_boot(self):
         body = self.text(self.SRC)
-        thread = body.index("static void PropertyServiceThread(int fd, bool listen_init) {")
-        call = body.index("auto_reboot_timer_init();", thread)
-        loop = body.index("while (true) {", thread)
-        self.assertLess(thread, call, "timer must be initialized in the property thread")
-        self.assertLess(call, loop, "timer must exist before the epoll loop starts")
-        self.assert_contains(self.SRC, "if (!IsMicrodroid()) {")
+        timer = body[body.index("static timer_t auto_reboot_timer;"):body.index("std::optional<uint32_t> HandlePropertySet(")]
+        self.assertNotIn("LOG(FATAL)", timer)
+        self.assertNotIn("auto_reboot_timer_init(", body[body.index("static void PropertyServiceThread("):])
+        self.assertLess(timer.index("if (device_unlocked_at_least_once)"), timer.index("!auto_reboot_timer_init()"))
+        self.assertIn("IsRecoveryMode()", timer)
+        self.assertIn("PROP_ERROR_SET_FAILED", timer)
 
     def test_requests_are_ignored_until_the_device_was_unlocked(self):
         self.assert_contains(
@@ -79,7 +79,7 @@ class TestAutoRebootInitTimer(LenosPatchTest):
         self.assert_contains(
             self.SRC,
             'if (value == "on_device_unlocked")',
-            "auto_reboot_timer_set(0);",
+            "if (!auto_reboot_timer_set(0)) return PROP_ERROR_SET_FAILED;",
         )
 
     def test_running_timer_is_not_restarted_by_relock(self):
@@ -165,6 +165,7 @@ class TestAutoRebootSepolicy(LenosPatchTest):
         )
 
     def test_system_server_can_write_the_property(self):
+        self.assert_contains("private/init.te", "allow init self:global_capability2_class_set wake_alarm;")
         self.assert_contains(
             self.SYSTEM_SERVER,
             "set_prop(system_server, auto_reboot_ctl_prop)",

@@ -26,7 +26,7 @@ index 3c78e76..8da0492 100644
  #include "second_stage_resources.h"
  #include "selinux.h"
  #include "subcontext.h"
-@@ -531,6 +534,82 @@ uint32_t CheckPermissions(const std::string& name, const std::string& value,
+@@ -531,6 +534,93 @@ uint32_t CheckPermissions(const std::string& name, const std::string& value,
      return PROP_SUCCESS;
  }
  
@@ -39,20 +39,25 @@ index 3c78e76..8da0492 100644
 +    HandlePowerctlMessage("reboot");
 +}
 +
-+// all of the auto_reboot_* functions, except for auto_reboot_timer_callback, are called on the
-+// same thread
-+
-+static void auto_reboot_timer_init() {
++// Both property sockets can dispatch requests. Create one timer on the first arm
++// after unlock, when the device's RTC driver has had time to register.
++[[clang::no_destroy]] static std::mutex auto_reboot_mutex;
++static bool auto_reboot_timer_init() {
++    static bool created = false;
++    if (created) return true;
 +    struct sigevent sev = {};
 +    sev.sigev_notify = SIGEV_THREAD;
 +    sev.sigev_notify_function = auto_reboot_timer_callback;
 +
 +    if (int r = timer_create(CLOCK_BOOTTIME_ALARM, &sev, &auto_reboot_timer); r != 0) {
-+        LOG(FATAL) << "auto_reboot: timer_create failed: " << strerror(errno);
++        PLOG(ERROR) << "auto_reboot: timer_create failed";
++        return false;
 +    }
++    created = true;
++    return true;
 +}
 +
-+static void auto_reboot_timer_set(time_t duration_sec) {
++static bool auto_reboot_timer_set(time_t duration_sec) {
 +    const time_t min_duration = 20;
 +    if (duration_sec != 0 && duration_sec < min_duration) {
 +        LOG(WARNING) << "auto_reboot: raised timer duration from " << duration_sec << " to " << min_duration << " seconds";
@@ -63,20 +68,24 @@ index 3c78e76..8da0492 100644
 +    struct itimerspec ts_prev = {};
 +    int flags = 0;
 +    if (int r = timer_settime(auto_reboot_timer, flags, &ts_dur, &ts_prev); r != 0) {
-+        LOG(FATAL) << "auto_reboot: timer_settime failed: " << strerror(errno);
++        PLOG(ERROR) << "auto_reboot: timer_settime failed";
++        return false;
 +    }
 +    if (duration_sec > 0) {
 +        LOG(INFO) << "auto_reboot: started timer for " << duration_sec << " seconds";
 +    }
 +    LOG(DEBUG) << "auto_reboot: prev timer value: " << ts_prev.it_value.tv_sec << " seconds";
++    return true;
 +}
 +
 +static int auto_reboot_handle_property_set(const std::string& value) {
++    if (IsMicrodroid() || IsRecoveryMode()) return PROP_ERROR_SET_FAILED;
++    auto guard = std::lock_guard{auto_reboot_mutex};
 +    LOG(DEBUG) << "auto_reboot: handle_property_set: " << value;
 +    if (value == "on_device_unlocked") {
 +        device_unlocked_at_least_once = true;
 +        if (is_auto_reboot_timer_started) {
-+            auto_reboot_timer_set(0);
++            if (!auto_reboot_timer_set(0)) return PROP_ERROR_SET_FAILED;
 +            is_auto_reboot_timer_started = false;
 +            LOG(INFO) << "auto_reboot: on_device_unlocked: stopped timer";
 +        } else {
@@ -96,7 +105,9 @@ index 3c78e76..8da0492 100644
 +            LOG(INFO) << "auto_reboot: timer is already started, ignored request to restart it;"
 +                << " requested timer duration: " << value << " seconds";
 +        } else {
-+            auto_reboot_timer_set((time_t) duration_sec);
++            if (!auto_reboot_timer_init() || !auto_reboot_timer_set((time_t) duration_sec)) {
++                return PROP_ERROR_SET_FAILED;
++            }
 +            is_auto_reboot_timer_started = true;
 +        }
 +    } else {
@@ -109,7 +120,7 @@ index 3c78e76..8da0492 100644
  // This returns one of the enum of PROP_SUCCESS or PROP_ERROR*, or std::nullopt
  // if asynchronous.
  std::optional<uint32_t> HandlePropertySet(const std::string& name, const std::string& value,
-@@ -573,6 +652,11 @@ std::optional<uint32_t> HandlePropertySet(const std::string& name, const std::st
+@@ -573,5 +663,10 @@ std::optional<uint32_t> HandlePropertySet(const std::string& name, const std::st
          return {PROP_SUCCESS};
      }
  
@@ -120,15 +131,3 @@ index 3c78e76..8da0492 100644
 +
      return PropertySet(name, value, socket, error);
  }
- 
-@@ -1459,6 +1543,10 @@ static void PropertyServiceThread(int fd, bool listen_init) {
-         }
-     }
- 
-+    if (!IsMicrodroid()) {
-+        auto_reboot_timer_init();
-+    }
-+
-     while (true) {
-         auto epoll_result = epoll.Wait(std::nullopt);
-         if (!epoll_result.ok()) {

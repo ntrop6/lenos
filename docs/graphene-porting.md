@@ -205,11 +205,13 @@ that was never unlocked since boot doesn't reboot-loop). Unlocking any profile c
 
 **lenOS status (2026 redo) — DONE.** The faithful port has landed and can be audited directly:
 
-- `system_core/0001-lenos-auto-reboot-init.patch` (134 lines) — same design as GrapheneOS:
+- `system_core/0001-lenos-auto-reboot-init.patch`:
   `CLOCK_BOOTTIME_ALARM` `timer_create(SIGEV_THREAD)`, `device_unlocked_at_least_once` BFU guard,
   20 s floor, "ignore restart while running" rule, `sys.auto_reboot_ctl` special-cased in
-  `HandlePropertySet()` (after `CheckPermissions()`), `auto_reboot_timer_init()` guarded by
-  `!IsMicrodroid()`. Difference: the timer callback calls `HandlePowerctlMessage("reboot")` directly
+  `HandlePropertySet()` (after `CheckPermissions()`). The two property service threads share
+  a mutex and create a single wake timer on the first arm after unlock. Recovery and Microdroid
+  skip it. The init policy grants `wake_alarm`; a missing RTC or a timer error fails the
+  property request without terminating PID 1. The callback calls `HandlePowerctlMessage("reboot")` directly
   (GrapheneOS branch 17 calls `trigger_shutdown("reboot")`; both are normal init reboot paths — equivalent).
 - `frameworks_base/0003-lenos-auto-reboot.patch` — `AutoReboot.java` (52-line class writing
   `sys.auto_reboot_ctl`, reading `ExtSettings.AUTO_REBOOT_TIMEOUT`) plus one call added in
