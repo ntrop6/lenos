@@ -4,8 +4,9 @@ This lab is designed to run the management app and its database service without
 Xposed, Magisk, or a root daemon. It stages Doppel's actual manager and service behind
 Android's `SettingsProvider`. `LoadedApk` starts the app-side engine before
 `Instrumentation.newApplication`. The [paired ART and libcore patches](art17/)
-provide the interpreter callbacks. This is experimental source outside normal
-lenOS profiles. The native runtime has not been built or boot-tested.
+provide the interpreter callbacks. The experimental Waka build boots with
+this integration. Boot and the management service alone do not prove that
+an individual hook runs.
 
 The platform loads only `/system/app/LenosDoppel/LenosDoppel.apk` for the
 service implementation and bundled definitions. Package updates under `/data`
@@ -26,6 +27,19 @@ changing the setting affects apps that have not yet been initialized.
 System apps, updated system apps, isolated and SDK sandbox processes, the
 manager and restricted backup launches are excluded. Scripts run in the
 target app, not in `system_server`.
+
+## Startup and registration failures
+
+The ART adapter uses the same assignment retry policy as the upstream engine.
+Transient service failures are retried after 100 and 300 ms, then in the
+background after 2, 5, 15 and 30 seconds. A successful delayed fetch publishes
+one batch and reports the late start. Calls before publication are unprotected.
+No assignments is a normal result and does not schedule retries.
+
+Only ART's `Invalid privacy target` response triggers batch splitting. A bad
+dispatcher or invalid batch must surface as a registration error rather than
+discarding every method individually. The `LenosArtBackendTest` cases cover
+both cases and a delayed service response with a Lua result replacement.
 
 ## Wire into a disposable Android 17 build
 

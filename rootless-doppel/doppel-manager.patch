@@ -141,10 +141,10 @@ index 68d0176c..7bb83a1e 100644
      // Setting a null value deletes the setting
 diff --git a/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
 new file mode 100644
-index 00000000..93cceead
+index 00000000..d87549eb
 --- /dev/null
 +++ b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,168 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -175,11 +175,7 @@ index 00000000..93cceead
 +    }
 +
 +    public void start(Context context) throws Throwable {
-+        XCore core = new XCore(this);
-+        XCore.Assigned assigned = XCore.assigned(context, context.getPackageName(), Process.myUid());
-+        if (assigned == null) return;
-+        core.installAll(context, assigned);
-+        publish();
++        new XCore(this).startAssigned(context.getPackageName(), Process.myUid(), context, this::publish);
 +    }
 +
 +    @Override public String getName() { return "lenOS ART"; }
@@ -221,6 +217,8 @@ index 00000000..93cceead
 +        try {
 +            register(batch);
 +        } catch (IllegalArgumentException unsupported) {
++            // Dispatcher and batch errors affect every target. Do not silently drop all hooks.
++            if (!"Invalid privacy target".equals(unsupported.getMessage())) throw unsupported;
 +            // One intrinsic must not prevent other methods in the batch from being installed.
 +            int middle = batch.size() / 2;
 +            if (middle == 0) {
@@ -435,10 +433,64 @@ index 00000000..ccb44020
 +    }
 +}
 diff --git a/app/src/main/java/eu/faircode/xlua/XCore.java b/app/src/main/java/eu/faircode/xlua/XCore.java
-index 54e4db4c..8a7b519f 100644
+index 54e4db4c..db3b371d 100644
 --- a/app/src/main/java/eu/faircode/xlua/XCore.java
 +++ b/app/src/main/java/eu/faircode/xlua/XCore.java
-@@ -922,7 +922,7 @@ class XCore {
+@@ -807,6 +807,12 @@ class XCore {
+                 log(ex);
+             }
+
++        startAssigned(packageName, uid, context, () -> {});
++    }
++
++    // Both transports share retries. ART must publish the batch only after a successful
++    // install, including when a late retry is the first call that obtains assignments.
++    void startAssigned(String packageName, int uid, Context context, Runnable publish) throws Throwable {
+         Assigned assigned;
+         try {
+             assigned = fetch(context, packageName, uid);
+@@ -819,11 +825,13 @@ class XCore {
+                 reportStart(context, packageName, uid, ex, "The service runs another version of the module than the app: " +
+                         "the app runs with its real values until the device restarts");
+             else
+-                startLater(context, packageName, uid, ex, 0);
++                startLater(context, packageName, uid, ex, 0, publish);
+             return;
+         }
+-        if (assigned != null)
++        if (assigned != null) {
+             installAll(context, assigned);
++            publish.run();
++        }
+     }
+
+     // The hooks of an app, null without assignments, tried again after the delays of the start while the service fails
+@@ -853,7 +861,7 @@ class XCore {
+     // suspends all threads for each hook); an app which is still without hooks after the last try stays so, and the
+     // engine reports nothing then, as the service tells the user itself when it fails
+     private void startLater(final Context context, final String packageName, final int uid, final Throwable failure,
+-                            final int attempt) {
++                            final int attempt, final Runnable publish) {
+         if (attempt >= lateDelays.length)
+             return;
+         try {
+@@ -863,13 +871,14 @@ class XCore {
+                     assigned = fetcher.get(context, packageName, uid);
+                 } catch (Throwable ex) {
+                     log(ex);
+-                    startLater(context, packageName, uid, failure, attempt + 1);
++                    startLater(context, packageName, uid, failure, attempt + 1, publish);
+                     return;
+                 }
+                 if (assigned == null)
+                     return;
+                 try {
+                     installAll(context, assigned);
++                    publish.run();
+                     reportStart(context, packageName, uid, failure, "The hooks of the app were installed late, after the " +
+                             "service failed to give them: until then the app ran with its real values");
+                 } catch (Throwable ex) {
+@@ -922,7 +931,7 @@ class XCore {
          }
      }
 
@@ -659,10 +711,10 @@ index b39e722f..92c4911f 100644
      <string name="title_license" translatable="false">
 diff --git a/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
 new file mode 100644
-index 00000000..409331dc
+index 00000000..285d0a30
 --- /dev/null
 +++ b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,211 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -782,7 +834,7 @@ index 00000000..409331dc
 +        Method unsupported = getClass().getMethod("other");
 +        List<Executable> registered = new ArrayList<>();
 +        LenosArtBackend backend = new LenosArtBackend(batch -> {
-+            if (List.of(batch).contains(unsupported)) throw new IllegalArgumentException();
++            if (List.of(batch).contains(unsupported)) throw new IllegalArgumentException("Invalid privacy target");
 +            registered.addAll(List.of(batch));
 +        });
 +        backend.hook(unsupported, new XBackend.Callback() {});
@@ -798,6 +850,70 @@ index 00000000..409331dc
 +        backend.accept(0, frame);
 +        assertTrue(frame[2] instanceof IllegalStateException);
 +        assertNull(frame[1]);
++    }
++
++    @Test public void badDispatcherIsNotRetriedAsIndividualTargets() throws Exception {
++        List<Integer> attempts = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(batch -> {
++            attempts.add(batch.length);
++            throw new IllegalArgumentException("Invalid privacy dispatcher");
++        });
++        backend.hook(target(), new XBackend.Callback() {});
++        backend.hook(getClass().getMethod("other"), new XBackend.Callback() {});
++        try {
++            backend.publish();
++            fail("dispatcher failure lost");
++        } catch (IllegalArgumentException expected) {
++            assertEquals("Invalid privacy dispatcher", expected.getMessage());
++        }
++        assertEquals(List.of(2), attempts);
++    }
++
++    @Test public void lateServicePublishesOnceAndChangesResult() throws Throwable {
++        XCore.Fetcher previous = XCore.fetcher;
++        long[] early = XCore.startDelays, late = XCore.lateDelays;
++        java.util.concurrent.CountDownLatch published = new java.util.concurrent.CountDownLatch(1);
++        java.util.concurrent.atomic.AtomicInteger tries = new java.util.concurrent.atomic.AtomicInteger();
++        List<Executable> registered = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(batch -> {
++            registered.addAll(List.of(batch));
++            published.countDown();
++        });
++        ApplicationInfo info = new ApplicationInfo();
++        info.uid = 10123;
++        ContextWrapper app = new ContextWrapper(null) {
++            @Override public String getPackageName() { return "lab.example"; }
++            @Override public ApplicationInfo getApplicationInfo() { return info; }
++            @Override public ClassLoader getClassLoader() { return getClass().getClassLoader(); }
++        };
++        XHook hook = XHook.fromJSON("""
++                {"collection":"Test","group":"Test.Group","name":"Late","author":"lenOS",
++                 "className":"eu.faircode.xlua.LenosArtBackendTest","methodName":"identifier",
++                 "parameterTypes":["java.lang.String"],"returnType":"java.lang.String","minSdk":0,
++                 "luaScript":"function after(h,p) p:setResult('masked') end"}
++                """);
++        try {
++            XCore.startDelays = new long[]{0};
++            XCore.lateDelays = new long[]{5, 5};
++            XCore.fetcher = (c, p, u) -> {
++                if (tries.incrementAndGet() < 4) throw new IllegalStateException("service busy");
++                return new XCore.Assigned(List.of(hook), new HashMap<>(), 1);
++            };
++            backend.start(app);
++            assertTrue(published.await(5, java.util.concurrent.TimeUnit.SECONDS));
++            assertEquals(4, tries.get());
++            assertEquals(List.of(getClass().getMethod("identifier", String.class)), registered);
++            Object[] frame = {null, null, null, null, null, "input"};
++            backend.accept(0, frame);
++            frame[1] = "real";
++            backend.accept(0, frame);
++            assertNull(frame[2]);
++            assertEquals("masked", frame[1]);
++        } finally {
++            XCore.fetcher = previous;
++            XCore.startDelays = early;
++            XCore.lateDelays = late;
++        }
 +    }
 +
 +    @Test public void onlyOrdinaryAppUidsAreEligible() {
