@@ -666,6 +666,15 @@ cmd_apply() {
 
 cmd_build() {
   cmd_apply
+  if [[ "$ROOT_MODE" == bakasu && "${LENOS_BAKASU_BUILTIN:-0}" == 1 ]]; then
+    export LENOS_ROOT=bakasu
+    local -a manager_args=()
+    if [[ -n "${LENOS_BAKASU_APK:-}" ]]; then
+      manager_args+=(--apk "$LENOS_BAKASU_APK")
+    fi
+    python3 "$SRC/vendor/lenos/tools/stage-bakasu-manager.py" --source "$SRC" \
+      "${manager_args[@]}" || die "BakaSU preload verification failed"
+  fi
   export LENOS_ALLOW_LOW_MEMORY="${LENOS_ALLOW_LOW_MEMORY:-1}"
   export LENOS_BUILD_JOBS="${LENOS_BUILD_JOBS:-4}"
   info "wizard reset build (clears out/, not the tree)"

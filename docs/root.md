@@ -13,6 +13,21 @@ built against the kernel in this tree (see “Kernel module compatibility”
 below). The pinned GKI module is refused unless you also set
 `LENOS_ALLOW_UNVALIDATED_LKM=1`.
 
+### Waka built-in kernel: first-boot manager
+
+For the matched built-in BakaSU v1.0.0 kernel only, build with
+`LENOS_ROOT=bakasu LENOS_BAKASU_BUILTIN=1`. The build driver checks the
+official stable release, commit, ARM64 digest and signing certificate.
+`LENOS_BAKASU_APK` can supply the same pinned file offline. For direct
+product builds run `python3 vendor/lenos/tools/stage-bakasu-manager.py
+--source .` from the Android tree first (optional `--apk PATH`).
+
+The original signed APK is bundled under `/system/etc/lenos`. During
+initial setup Android installs it as an ordinary owner app under `/data/app`,
+where the kernel searches for signed managers. Existing installations and
+provisioned devices are skipped. This selection does not compile the kernel;
+use the matching built-in kernel, not the LKM workflow below.
+
 ### Release freshness
 
 `root-prepare` for BakaSU checks the official GitHub stable release before

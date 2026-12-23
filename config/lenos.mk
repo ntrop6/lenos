@@ -11,6 +11,13 @@
 PRODUCT_PACKAGES += LenosCleanShare
 PRODUCT_PACKAGES += LenosPrivateData
 
+ifeq ($(LENOS_ROOT):$(LENOS_BAKASU_BUILTIN),bakasu:1)
+ifeq ($(wildcard vendor/lenos/app/BakaSUPreload/BakaSU.apk),)
+$(error Stage the matching manager with tools/stage-bakasu-manager.py before building BakaSU)
+endif
+PRODUCT_PACKAGES += LenosBakaSUPreload
+endif
+
 # Local-only personalization: the merged lenOS panel in Settings plus three
 # mutable SystemUI theme packs, their framework palettes, Quick Settings grid
 # choices, notification styling and clock-size overlays. The overlays are
