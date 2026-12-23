@@ -43,7 +43,28 @@ printf 'lenOS experimental post-build artifact check\n'
 printf 'output: %s\n\n' "$OUT"
 
 check_file "framework" "$OUT/system/framework/framework.jar"
-check_file "Settings" "$OUT/system/priv-app/Settings/Settings.apk"
+check_any "Settings" \
+    "$OUT/system_ext/priv-app/Settings/Settings.apk" \
+    "$OUT/system/priv-app/Settings/Settings.apk"
+if [ -f "$OUT/vendor/bin/hw/android.hardware.power-service.lineage-libperfmgr" ]; then
+    check_file "Power HAL dependency" "$OUT/vendor/lib64/libperfmgr.so"
+fi
+if [ -f "$OUT/system_ext/priv-app/Settings/Settings.apk" ]; then
+    if ! python3 - "$OUT/system_ext/etc/permissions" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+for path in pathlib.Path(sys.argv[1]).glob("*.xml"):
+    root = ET.parse(path).getroot()
+    if root.find("./privapp-permissions[@package='com.android.settings']/"
+                 "permission[@name='android.permission.CHANGE_OVERLAY_PACKAGES']") is not None:
+        print("ok   Settings overlay permission", path)
+        break
+else:
+    sys.exit("MISS Settings overlay permission on system_ext")
+PY
+    then
+        fail=1
+    fi
+fi
 check_any "Seedvault" \
     "$OUT/system/app/Seedvault/Seedvault.apk" \
     "$OUT/system/priv-app/Seedvault/Seedvault.apk" \
