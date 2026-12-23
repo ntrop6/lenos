@@ -1,0 +1,15 @@
+diff --git a/device.mk b/device.mk
+--- a/device.mk
++++ b/device.mk
+@@ -364,4 +364,5 @@
+ # Power
+ PRODUCT_PACKAGES += \
+     android.hardware.power-service.lineage-libperfmgr \
++    libperfmgr.vendor \
+     libqti-perfd-client
+@@ -433,4 +434,5 @@
+     hardware/google/interfaces \
+     hardware/google/pixel \
++    hardware/google/pixel/power-libperfmgr \
+     hardware/lineage/interfaces/power-libperfmgr \
+     hardware/qcom-caf/common/libqti-perfd-client \

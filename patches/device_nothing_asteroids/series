@@ -4,3 +4,4 @@
 0006-privacy-device-name.patch
 0007-multiuser-max-users.patch
 0008-kernel-hardening-config.patch
+0009-package-power-hal-library.patch
