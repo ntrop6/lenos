@@ -1,0 +1,32 @@
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 818c59b..a41d4fd 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -113,3 +113,11 @@
+             settings:highlightableMenuKey="@string/menu_key_wallpaper"
+             settings:controller="com.android.settings.display.TopLevelWallpaperPreferenceController"/>
++
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.lenos.LenosSettingsFragment"
++            android:icon="@drawable/ic_lenos_settings"
++            android:key="top_level_lenos"
++            android:order="0"
++            android:title="@string/lenos_settings_title"
++            android:summary="@string/lenos_settings_summary"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+diff --git a/res/xml/top_level_settings_expressive_desktop.xml b/res/xml/top_level_settings_expressive_desktop.xml
+index 16335e2..e248202 100644
+--- a/res/xml/top_level_settings_expressive_desktop.xml
++++ b/res/xml/top_level_settings_expressive_desktop.xml
+@@ -112,3 +112,11 @@
+             settings:highlightableMenuKey="@string/menu_key_wallpaper"
+             settings:controller="com.android.settings.display.TopLevelWallpaperPreferenceController"/>
++
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.lenos.LenosSettingsFragment"
++            android:icon="@drawable/ic_lenos_settings"
++            android:key="top_level_lenos"
++            android:order="0"
++            android:title="@string/lenos_settings_title"
++            android:summary="@string/lenos_settings_summary"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>

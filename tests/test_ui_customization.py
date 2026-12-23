@@ -117,6 +117,21 @@ class SettingsPanelTest(LenosPatchTest):
     ICON = "res/drawable/ic_lenos_settings.xml"
 
 
+class TestExpressiveHomepages(LenosPatchTest):
+    PROJECT = "packages/apps/Settings"
+    PATCHES = ["0014-expressive-lenos-homepage.patch"]
+
+    def test_phone_and_desktop_open_the_same_panel(self):
+        for variant in ("expressive", "expressive_desktop"):
+            with self.subTest(variant=variant):
+                root = ET.fromstring(self.text(f"res/xml/top_level_settings_{variant}.xml"))
+                entries = [node for node in root.iter()
+                           if node.get(f"{ANDROID_NS}key") == "top_level_lenos"]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0].get(f"{ANDROID_NS}fragment"),
+                                 "com.android.settings.lenos.LenosSettingsFragment")
+
+
 class TestSettingsPanel(SettingsPanelTest):
     def test_manifest_grants_the_narrow_permissions(self):
         root = ET.fromstring(self.text(self.MANIFEST))
