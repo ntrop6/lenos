@@ -1,0 +1,11 @@
+diff --git a/data/etc/com.android.settings.xml b/data/etc/com.android.settings.xml
+--- a/data/etc/com.android.settings.xml
++++ b/data/etc/com.android.settings.xml
+@@ -24,6 +24,7 @@
+         <permission name="android.permission.BLUETOOTH_PRIVILEGED"/>
+         <permission name="android.permission.CHANGE_APP_IDLE_STATE"/>
+         <permission name="android.permission.CHANGE_CONFIGURATION"/>
++        <permission name="android.permission.CHANGE_OVERLAY_PACKAGES"/>
+         <permission name="android.permission.CONTROL_UI_TRACING"/>
+         <permission name="android.permission.DELETE_PACKAGES"/>
+         <permission name="android.permission.FORCE_STOP_PACKAGES"/>
