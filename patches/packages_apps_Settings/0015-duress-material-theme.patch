@@ -1,0 +1,17 @@
+diff --git a/res/layout/lenos_duress_fragment.xml b/res/layout/lenos_duress_fragment.xml
+--- a/res/layout/lenos_duress_fragment.xml
++++ b/res/layout/lenos_duress_fragment.xml
+@@ -10,5 +10,6 @@
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fillViewport="true"
++    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
+     android:importantForAutofill="no"
+     android:clipToPadding="false">
+@@ -28,5 +29,5 @@
+             android:text="@string/lenos_duress_warning"
+             android:textAppearance="?android:attr/textAppearanceSmall"
+-            android:textColor="?attr/colorError" />
++            android:textColor="?android:attr/colorError" />
+ 
+         <TextView

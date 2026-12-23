@@ -105,6 +105,7 @@ class SettingsPanelTest(LenosPatchTest):
         "0002-lenos-disable-user-apps.patch",
         "0003-lenos-user-app-installs.patch",
         "0004-lenos-panel.patch",
+        "0015-duress-material-theme.patch",
     ]
     PANEL = "src/com/android/settings/lenos/LenosSettingsFragment.java"
     DURESS = "src/com/android/settings/lenos/LenosDuressFragment.java"
@@ -233,6 +234,19 @@ class TestSettingsPanel(SettingsPanelTest):
             self.assertNotIn(banned, body)
         self.assertNotIn("LenosParts", body)
         self.assertNotIn("LenosSecurity", body)
+
+    def test_duress_layout_supplies_material_theme_in_expressive_settings(self):
+        layout = ET.fromstring(self.text(self.LAYOUT))
+        self.assertEqual(layout.get(f"{ANDROID_NS}theme"),
+                         "@style/Theme.Material3.DynamicColors.DayNight")
+        warning, = [node for node in layout.iter()
+                    if node.get(f"{ANDROID_NS}text") == "@string/lenos_duress_warning"]
+        self.assertEqual(warning.get(f"{ANDROID_NS}textColor"), "?android:attr/colorError")
+        inputs = [node for node in layout.iter() if node.get(f"{ANDROID_NS}inputType")]
+        self.assertEqual(len(inputs), 5)
+        for field in inputs:
+            self.assertEqual(field.get(f"{ANDROID_NS}saveEnabled"), "false")
+            self.assertEqual(field.get(f"{ANDROID_NS}freezesText"), "false")
 
     def test_duress_ui_stays_inside_settings(self):
         duress = self.text(self.DURESS)
