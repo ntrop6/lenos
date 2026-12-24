@@ -8,18 +8,8 @@ lenOS is a personal Android build for keeping work, browsing and Google apps in 
 
 [Hardware verification](docs/waka-verification.md) · [Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
 
-## Verified on Nothing Phone (3a) · 24 December 2026
-
-**Waka 1.0.0 booted with a locked bootloader on an A059.** Android reported
-`yellow` (custom AVB key), enforcing verity and SELinux, and encrypted storage.
-The running AVB digest matched the signed images after the factory reset.
-See the [verification record](docs/waka-verification.md) for the exact build and checks.
-
-> [!WARNING]
-> **Known issue: PIN setup is blocked when Factory Reset Protection remains active after setup.**
-> This result covers one combined build on the Phone (3a). The (3a) Pro, a complete OTA update
-> and recovery from a failed locked boot remain unverified. [Relocking wipes data](docs/flash-and-lock.md)
-> and is not a supported installation procedure.
+**Locked boot verified on the Nothing Phone (3a)** with a custom AVB key.
+[Known issue: PIN setup after a reset](docs/waka-verification.md).
 
 ## What changes on the phone
 
@@ -54,17 +44,12 @@ cd lenos
 
 Choose a profile, then **1 Check setup**, **2 Prepare source** or **3 Prepare and build**. Supply the Android source path when asked. The build uses `lunch lenos_asteroids-user` and `m bacon`. Release signing is separate.
 
-### Combined build tested on hardware
+### Combined build
 
-The [combined build](combined/README.md) is separate from the numbered profiles.
-It brings together Experimental, Sandboxed Play compatibility and [Doppel](rootless-doppel/README.md)
-on Android 17 CP2A. The tested variant also used a matched kernel with [built-in BakaSU v1.0.0](docs/root.md#waka-built-in-kernel-first-boot-manager).
-No Play Store, Play services or Google Services Framework APKs were bundled.
-
-Doppel runs through Android app startup and ART without requiring root or Xposed.
-ART now interprets selected methods and named callers instead of the entire app.
-Gallery and WhatsApp both reported hook use with **zero installation errors** in the
-post-fix startup sample. See [runtime coverage and limitations](rootless-doppel/art17/README.md).
+The [combined build](combined/README.md) includes Experimental, Sandboxed Play
+compatibility and [Doppel](rootless-doppel/README.md). Doppel integrates with
+Android’s runtime without requiring root or Xposed. [Built-in BakaSU](docs/root.md)
+is optional.
 
 ## Review and test
 
