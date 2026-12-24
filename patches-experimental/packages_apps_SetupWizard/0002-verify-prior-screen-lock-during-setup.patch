@@ -1,0 +1,82 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -11,2 +11,3 @@
+
++    <uses-permission android:name="android.permission.ACCESS_PDB_STATE" />
+     <uses-permission android:name="android.permission.CHANGE_CONFIGURATION" />
+diff --git a/app/src/main/java/org/lineageos/setupwizard/WelcomeActivity.kt b/app/src/main/java/org/lineageos/setupwizard/WelcomeActivity.kt
+--- a/app/src/main/java/org/lineageos/setupwizard/WelcomeActivity.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/WelcomeActivity.kt
+@@ -7,2 +7,3 @@
+
++import android.app.KeyguardManager
+ import android.content.Intent
+@@ -12,2 +13,3 @@
+ import android.util.TypedValue
++import android.service.persistentdata.PersistentDataBlockManager
+ import android.view.View
+@@ -18,2 +20,4 @@
+ import androidx.activity.OnBackPressedCallback
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.appcompat.app.AlertDialog
+ import androidx.core.view.updateLayoutParams
+@@ -32,3 +36,50 @@
+     private val isSkipAvailable: Boolean
+-        get() = Build.TYPE == "eng"
++        get() = Build.TYPE == "eng" && !needsResetVerification()
++
++    // The Settings activity owns credential entry. Never trust a result code alone.
++    private val verifyReset =
++        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
++            if (needsResetVerification()) {
++                showVerificationRequired()
++            } else {
++                super.onNextPressed()
++            }
++        }
++
++    private fun needsResetVerification(): Boolean {
++        if (!SetupWizardUtils.isOwner()) return false
++        val service = getSystemService(PersistentDataBlockManager::class.java)
++        return try {
++            service?.isFactoryResetProtectionActive
++                ?: android.os.SystemProperties.get("ro.frp.pst").isNotEmpty()
++        } catch (_: RuntimeException) {
++            true
++        }
++    }
++
++    private fun showVerificationRequired() {
++        AlertDialog.Builder(this)
++            .setMessage(R.string.reset_verification_required)
++            .setPositiveButton(android.R.string.ok, null)
++            .show()
++    }
++
++    override fun onNextPressed() {
++        if (!needsResetVerification()) {
++            super.onNextPressed()
++            return
++        }
++        // Android only accepts the prior credential before DEVICE_PROVISIONED.
++        try {
++            val confirmation = getSystemService(KeyguardManager::class.java)
++                ?.createConfirmFactoryResetCredentialIntent(null, null, null)
++            if (confirmation != null) {
++                verifyReset.launch(confirmation)
++                return
++            }
++        } catch (_: RuntimeException) {
++            // Missing verifier, unavailable service or already provisioned.
++        }
++        showVerificationRequired()
++    }
+
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -21,2 +21,3 @@
+     <string name="start">Start</string>
++    <string name="reset_verification_required">Android still requires verification after the reset. Try again with the previous screen lock. If you did not set one, contact the device manufacturer with proof of ownership.</string>
+     <string name="done">Done</string>

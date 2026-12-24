@@ -16,7 +16,7 @@ index 9b80d6255f1321ebd383ae788a239447899f846e..1b1b6423407772ad989a12c733ad67fb
              }
 +
 +        val bootloaderWarning: TextView = findViewById(R.id.bootloader_warning)
-+        if (SystemProperties.get("ro.boot.verifiedbootstate", "green") != "green") {
++        if (SystemProperties.get("ro.boot.verifiedbootstate", "green") == "orange") {
 +            bootloaderWarning.text =
 +                getString(R.string.bootloader_unlocked_title) +
 +                    "\n\n" +

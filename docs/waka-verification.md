@@ -72,6 +72,10 @@ passed compilation and image verification. It was **not installed** on this phon
   remained active after provisioning. Android rejects credential changes in
   that state and only verifies the prior screen lock before provisioning.
   The encryption property alone does not demonstrate that a PIN was enrolled.
+  The subsequent [Setup Wizard patch](../patches-experimental/packages_apps_SetupWizard/0002-verify-prior-screen-lock-during-setup.patch)
+  requests Android's native verification before owner setup continues. It
+  compiled and passed source checks but has not been tested on hardware.
+  It cannot resolve an already provisioned phone or replace a missing credential.
 - LMC8.4 reported a sensor hook error. Its crash log also identified a missing
   `com.google.android.gsf.gservices` provider.
 - This was a signed image installation on one A059. A complete OTA installation

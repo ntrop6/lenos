@@ -24,7 +24,8 @@ while reviewing the patches at source level. A passing test is not a runtime sec
 `prctl(PR_SET_DUMPABLE, 1)` can undo its own bit; this is a hardening primitive, not a sandbox. | Deliberate limitation; documented and marked unbuilt. |
 | #17 crash logs | `READ_LOGS` is signature-level; entries stay local and sharing is explicit. The viewer does not upload. | Acceptable for a platform Settings app; runtime test pending. |
 | #27 Seedvault | Internal prefix migration can make old backups unreadable by the new app id. | Documented; restore-migration test required. |
-| #28 SetupWizard | Shows a warning when verified boot is not green; does not block setup, unlock, or relock. | Acceptable; first-boot states still need testing. |
+| #28 SetupWizard | Shows a warning when verified boot is orange; does not block setup, unlock, or relock. | Acceptable; first-boot states still need testing. |
+| Owner reset verification | Requests read-only `ACCESS_PDB_STATE` and uses Keyguard's system confirmation activity. Rechecks protection independently of the result code. | No credential handling in the wizard. Verify cancellation, missing verifier and successful authentication on a test device. |
 | OPS-1 / OPS-5 | Both are exported share targets. They process only after a user action, cap image count at 20, re-encode images, and never resolve/open links. | Intentional export; no network. |
 | OPS-2 Offline tile | Promoted to SystemUI, using its existing privileges and standard airplane-mode checks. | Owner-only, with Quick Settings unlock gating and radio policy checks. |
 | OPS-3 / OPS-4 | Settings writes the secure clipboard setting and the existing `OP_READ_CLIPBOARD` AppOp. OPS-4 cannot override the global Secure Paste policy. | Acceptable; no new AppOp or permission. |

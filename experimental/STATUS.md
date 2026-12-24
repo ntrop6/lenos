@@ -27,7 +27,7 @@ series; see its section below.
 | OPS-4 / #8 stage 2 | Per-app clipboard read control | Promoted to `packages_apps_Settings/0010` | Needs a Settings build and an app-op read test; the UI uses existing AppOps policy |
 | OPS-5 | Tracking-parameter scrubber for shared text | Promoted to `app/LenosCleanShare` | Needs an app build and a real text-share flow |
 
-Patch count: 8 (3 frameworks/base, 2 Settings, 1 SetupWizard, 1 Seedvault, 1 bionic).
+Patch count: 9 (3 frameworks/base, 2 Settings, 2 SetupWizard, 1 Seedvault, 1 bionic).
 The promoted USB and cellular defaults are part of the stable `patches/` series.
 
 Each experimental test sandbox applies the stable base first, then the experimental series. The Settings

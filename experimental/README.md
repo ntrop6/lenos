@@ -12,6 +12,7 @@ The default build does not enable it. Individual behaviors still require testing
 | **#25** screenshot sound follows the system sound-effects setting | `frameworks_base/0002-screenshot-sound-settings.patch` | Implemented; static checks pass; runtime test pending |
 | **#17** on-device crash/ANR log viewer | `packages_apps_Settings/0001-crash-log-viewer.patch` | Implemented; local-only; runtime test pending |
 | **#28** Setup Wizard unlocked-bootloader warning | `packages_apps_SetupWizard/0001-bootloader-unlocked-warning.patch` | Implemented; runtime test pending |
+| Owner verification after a reset | `packages_apps_SetupWizard/0002-verify-prior-screen-lock-during-setup.patch` | Calls Android's prior-lock prompt before provisioning; hardware test pending |
 | **#23 partial / ENF-1** global opt-in native-debugging block | `frameworks_base/0005-native-debugging-block.patch` + `packages_apps_Settings/0005-native-debugging-block.patch` | Implemented; **not per-app** and runtime test pending |
 | **HTS-1 / #33 partial** hardened thread stacks | `bionic/0001-hardened-thread-stacks.patch` | Implemented; **experimental-only**, runtime test pending |
 | **#27** Seedvault/GrapheneOS app-id isolation | `packages_apps_Seedvault/0001-grapheneos-app-id-prefix.patch` | Implemented prefix port + GrapheneOS chunker; **restore compatibility unverified** |
@@ -54,7 +55,7 @@ wipe.
   Existing LineageOS Seedvault backups may not restore across the prefix
   change; test migration before relying on them.
 * **#28 is a warning, not a lock.** It appears on the Setup Wizard welcome page
-  when `ro.boot.verifiedbootstate` is not `green`; it does not block setup and
+  when `ro.boot.verifiedbootstate` is `orange`; it does not block setup and
   does not encourage re-locking an unsigned build.
 * **ENF-1 is only a global approximation of #23.** It is not GrapheneOS's
   per-app native-debugging policy: it has no `GosPackageState` state, no per-app

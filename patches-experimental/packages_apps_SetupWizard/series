@@ -1,2 +1,3 @@
 # Experimental Setup Wizard hardening.
 0001-bootloader-unlocked-warning.patch
+0002-verify-prior-screen-lock-during-setup.patch

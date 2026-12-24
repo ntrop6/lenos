@@ -128,7 +128,7 @@ are:
 
 * Original lenOS feature. GrapheneOS has no equivalent Setup Wizard code, and the LineageOS
   wizard is a different app. The warning is inserted on the welcome page, uses the hidden
-  `ro.boot.verifiedbootstate` property, and is conditional on a non-green state. It does not block
+  `ro.boot.verifiedbootstate` property, and is conditional on the orange state. It does not block
   setup, does not ask the user to re-lock, and points out that re-locking an unsigned build can
   brick it.
 

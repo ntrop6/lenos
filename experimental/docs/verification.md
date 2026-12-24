@@ -102,11 +102,16 @@ device. Use a disposable userdata image or a test device.
 
 1. On a test build with `ro.boot.verifiedbootstate=green`, run Setup Wizard and confirm the
    warning is absent.
-2. On an unlocked/unsigned test build (`orange`/`yellow`/`red`), confirm the warning appears on
+2. On an unlocked test build (`orange`), confirm the warning appears on
    the welcome page, does not block Next, and the text does not tell the user to re-lock an
    unsigned build.
 3. Confirm the property read is safe when the property is missing; the warning must not crash
    Setup Wizard.
+4. On a locked custom-key build (`yellow`), confirm there is no unlocked warning.
+5. On a disposable device with active reset protection, check that cancelling
+   the system prompt leaves the owner on Welcome. Verify with the prior screen
+   lock, enroll a new PIN, reboot and unlock. Check that normal setup without
+   active protection and secondary-user setup do not prompt for the old lock.
 4. Check the warning survives rotation and is not duplicated on back/forward navigation.
 
 ## OPS-1 — metadata scrubber

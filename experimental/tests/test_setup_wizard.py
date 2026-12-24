@@ -2,7 +2,7 @@
 
 The experimental implementation keeps the warning inside the existing welcome
 page: no extra wizard action, no blocking. It is shown only when
-``ro.boot.verifiedbootstate`` is not ``green``. The text deliberately warns
+``ro.boot.verifiedbootstate`` is ``orange``. The text deliberately warns
 that re-locking an unsigned/modified build can make the device unbootable.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ class TestSetupWizardBootloaderWarning(LenosPatchTest):
             WELCOME,
             "import android.os.SystemProperties",
             'SystemProperties.get("ro.boot.verifiedbootstate", "green")',
-            '!= "green"',
+            '== "orange"',
             "findViewById(R.id.bootloader_warning)",
             "bootloaderWarning.visibility = View.VISIBLE",
         )
@@ -79,6 +79,25 @@ class TestSetupWizardBootloaderWarning(LenosPatchTest):
 
     def test_kotlin_source_is_balanced(self):
         self.assert_balanced(WELCOME)
+
+
+class TestOwnerResetVerification(LenosPatchTest):
+    PROJECT = "packages/apps/SetupWizard"
+    PATCHES = [PATCH, "0002-verify-prior-screen-lock-during-setup.patch"]
+
+    def test_native_confirmation_and_authoritative_recheck(self):
+        self.assert_contains(WELCOME, "if (!SetupWizardUtils.isOwner()) return false",
+                             "isFactoryResetProtectionActive",
+                             "createConfirmFactoryResetCredentialIntent(null, null, null)")
+        callback = self.text(WELCOME).split("registerForActivityResult(", 1)[1].split(
+            "private fun needsResetVerification", 1)[0]
+        self.assertIn("if (needsResetVerification())", callback)
+        self.assertNotIn("resultCode", callback)
+        self.assert_not_contains(WELCOME, "deactivateFactoryResetProtection", "putInt(")
+        self.assert_xml(STRINGS)
+        self.assert_xml("app/src/main/AndroidManifest.xml")
+        self.assert_not_contains("app/src/main/AndroidManifest.xml",
+                                 "CONFIGURE_FACTORY_RESET_PROTECTION")
 
 
 if __name__ == "__main__":
