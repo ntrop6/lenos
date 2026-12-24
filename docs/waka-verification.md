@@ -14,15 +14,14 @@ bootloader, current Android Platform Tools and matching Nothing firmware
 (`Asteroids_C5.0-261106-1007`). Keep your previous screen lock available:
 Android may request it after a reset.
 
-1. Download **all eight fastboot parts** (`.001` through `.008`), `avb_pkmd.bin`
-   (public verified boot key) and `SHA256SUMS` into one empty folder.
-2. Join the parts and check the archive and key. On Linux, run these commands
+1. [Download the OS archive (1.59 GB)](https://github.com/ntrop6/lenos/releases/download/v1.0.0-waka/lenOS-Waka-1.0.0-Phone3a-BakaSU-fastboot.tar.xz).
+   This is the only file needed for installation.
+2. Verify and extract the archive. On Linux, run these commands
    in the download folder. Stop if any command fails:
 
    ```sh
    rom=lenOS-Waka-1.0.0-Phone3a-BakaSU-fastboot.tar.xz
-   cat "$rom".00[1-8] > "$rom"
-   grep -v 'kernel-source' SHA256SUMS | sha256sum --check
+   echo "d16de78783c0304ec618f12d11a471e18eccfdb8fc21bfe061426870d573d0a1  $rom" | sha256sum --check
    mkdir waka
    tar -xJf "$rom" -C waka
    cd waka
@@ -47,7 +46,8 @@ can leave you unable to recover. An earlier Phone (3a) build booted locked
 with this key; this exact release has not been tested locked. BakaSU root
 remains active after locking. Do not relock modified images.
 
-1. Enable USB debugging and confirm OEM unlocking is available and enabled.
+1. Download the [public AVB key](https://github.com/ntrop6/lenos/releases/download/v1.0.0-waka/avb_pkmd.bin)
+   beside the OS archive. Enable USB debugging and confirm OEM unlocking is available and enabled.
    From the extracted `waka` folder, verify the key and running OS:
 
    ```sh
