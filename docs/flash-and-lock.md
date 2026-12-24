@@ -1,6 +1,7 @@
 # Flashing and locking
 
-[Hardware status and known issues](waka-verification.md)
+For the published fastboot preview, use the [Phone (3a) installation guide](waka-verification.md).
+The notes below cover separately built OTAs.
 
 This is not a general flashing guide. It records the rules that apply to this
 device build. If you are not already comfortable with `fastboot`, recovery, and

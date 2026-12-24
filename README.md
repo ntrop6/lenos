@@ -4,12 +4,17 @@
 
 **Android 17 · LineageOS 24.0 · `asteroids`**
 
-lenOS is a personal Android build for keeping work, browsing and Google apps in separate users. It starts rootless and Google-free. Network access, private data and offline appearance settings live in **Settings → lenOS**.
+Keep work, browsing and Google apps in separate Android users. Control network access, private data and appearance in **Settings → lenOS**.
 
 [Hardware verification](docs/waka-verification.md) · [Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
 
-**Locked boot verified on the Nothing Phone (3a)** with a custom AVB key.
-[Known issue: PIN setup after a reset](docs/waka-verification.md).
+**[Download Waka 1.0.0](https://github.com/ntrop6/lenos/releases/tag/v1.0.0-waka)** · [Installation](docs/waka-verification.md)
+
+The preview for **Nothing Phone (3a)** includes BakaSU root, Doppel and Sandboxed Play compatibility. Google Play apps are not bundled. The standard source profiles remain rootless by default.
+
+| Appearance | Axion Theme Studio | Network and users |
+| :---: | :---: | :---: |
+| ![Quick Settings layout and palette controls](docs/screenshots/appearance.png) | ![Palette preview and contrast slider](docs/screenshots/theme-studio.png) | ![Private data, network defaults and clipboard controls](docs/screenshots/privacy.png) |
 
 ## What changes on the phone
 
