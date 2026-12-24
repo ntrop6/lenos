@@ -8,7 +8,7 @@ Keep work, browsing and Google apps in separate Android users. Control network a
 
 [Hardware verification](docs/waka-verification.md) · [Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
 
-**[Download Waka 1.0.0](https://github.com/ntrop6/lenos/releases/tag/v1.0.0-waka)** · [Installation](docs/waka-verification.md)
+**[Download Waka 1.0.0 OS images](https://github.com/ntrop6/lenos/releases/tag/v1.0.0-waka)** · [Flash and optionally relock](docs/waka-verification.md)
 
 The preview for **Nothing Phone (3a)** includes BakaSU root, Doppel and Sandboxed Play compatibility. Google Play apps are not bundled. The standard source profiles remain rootless by default.
 
