@@ -29,9 +29,10 @@ method does not discard the rest. Assignment counts do not measure coverage.
 
 ### Android 17 restricted methods
 
-The Waka framework contains a fixed set of 100 exact boot method descriptors
-shared by 398 built-in definitions. This includes 25 definitions identified
-from CP2A install errors. Four omit their return type; only their known
+The Waka framework contains a fixed set of 103 exact boot method descriptors
+shared by 401 built-in definitions. This includes 25 definitions identified
+from CP2A install errors and three concrete sensor queue callbacks. Four
+omit their return type; only their known
 `int` or `void` signatures qualify. Review the list when updating
 the platform or Doppel. From this directory run:
 

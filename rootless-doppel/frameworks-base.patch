@@ -91,10 +91,10 @@ index 000000000..ce1d95c3e
 +}
 diff --git a/core/java/android/app/LenosDoppelTargets.java b/core/java/android/app/LenosDoppelTargets.java
 new file mode 100644
-index 000000000..c8d35e9d0
+index 000000000..ec7da102f
 --- /dev/null
 +++ b/core/java/android/app/LenosDoppelTargets.java
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,190 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package android.app;
 +
@@ -158,6 +158,9 @@ index 000000000..c8d35e9d0
 +            "Landroid/content/pm/PackageInstaller$SessionCallbackDelegate;->onSessionCreated(I)V",
 +            "Landroid/content/pm/PackageInstaller$SessionCallbackDelegate;->onSessionFinished(IZ)V",
 +            "Landroid/content/pm/PackageInstaller$SessionCallbackDelegate;->onSessionProgressChanged(IF)V",
++            "Landroid/hardware/SystemSensorManager$SensorEventQueue;->dispatchAdditionalInfoEvent(III[F[I)V",
++            "Landroid/hardware/SystemSensorManager$SensorEventQueue;->dispatchSensorEvent(I[FIJ)V",
++            "Landroid/hardware/SystemSensorManager$TriggerEventQueue;->dispatchSensorEvent(I[FIJ)V",
 +            "Landroid/hardware/SystemSensorManager;->getFullDynamicSensorList()Ljava/util/List;",
 +            "Landroid/hardware/SystemSensorManager;->getFullSensorList()Ljava/util/List;",
 +            "Landroid/hardware/input/InputDeviceSensorManager$InputSensorManager;->getFullSensorList()Ljava/util/List;",

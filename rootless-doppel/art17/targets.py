@@ -12,6 +12,9 @@ REVIEWED = {
     "Context.sendOrderedBroadcast.op/hidden",
     "Instrumentation.execStartActivitiesAsUser/hidden",
     "Instrumentation.execStartActivitiesAsUser/speech",
+    "SystemSensorManager.SensorEventQueue.dispatchSensorEvent",
+    "SystemSensorManager.SensorEventQueue.dispatchAdditionalInfoEvent",
+    "SystemSensorManager.TriggerEventQueue.dispatchSensorEvent",
     *("PackageManager." + name for name in (
         "getApplicationInfoAsUser", "getApplicationInfoAsUser/analytics",
         "getHomeActivities", "getKeySetByAlias", "getPackageInfoAsUser",
