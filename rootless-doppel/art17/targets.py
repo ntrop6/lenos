@@ -5,6 +5,25 @@ import re
 import sys
 from pathlib import Path
 
+# Additional built-ins observed failing on CP2A, including optional definitions
+# whose fallback selects an abstract PackageManager declaration.
+REVIEWED = {
+    "Context.sendOrderedBroadcastAsUser.op.options/hidden",
+    "Context.sendOrderedBroadcast.op/hidden",
+    "Instrumentation.execStartActivitiesAsUser/hidden",
+    "Instrumentation.execStartActivitiesAsUser/speech",
+    *("PackageManager." + name for name in (
+        "getApplicationInfoAsUser", "getApplicationInfoAsUser/analytics",
+        "getHomeActivities", "getKeySetByAlias", "getPackageInfoAsUser",
+        "getPackageInfoAsUser/identifiers", "getPackageUidAsUser", "getPackageUidAsUser/int",
+        "getSigningKeySet", "isPackageAvailable", "isPackageSuspendedForUser",
+        "isSignedBy", "isSignedByExactly", "queryBroadcastReceiversAsUser",
+        "queryIntentActivitiesAsUser", "queryIntentContentProvidersAsUser",
+        "queryIntentServicesAsUser", "queryIntentServicesAsUser/identifiers",
+        "resolveActivityAsUser", "resolveContentProviderAsUser",
+        "resolveContentProviderAsUser/identifiers")),
+}
+
 
 def descriptor(name):
     if name.endswith("[]"):
@@ -22,7 +41,12 @@ def targets(hooks, flags):
             restricted.add(key)
     for hook in hooks:
         name = hook.get("methodName")
-        if (hook.get("optional") or not name or name.startswith("#") or ":" in name or not hook.get("returnType")
+        reviewed = hook.get("collection") == "Privacy" and hook["name"] in REVIEWED
+        result = hook.get("returnType")
+        if reviewed and not result:
+            result = {"execStartActivitiesAsUser": "int", "sendOrderedBroadcast": "void",
+                      "sendOrderedBroadcastAsUser": "void"}[name]
+        if ((hook.get("optional") and not reviewed) or not name or name.startswith("#") or ":" in name or not result
                 or not hook["minSdk"] <= 37 <= hook.get("maxSdk", 999)
                 or not hook.get("enabled", True)):
             continue
@@ -30,7 +54,7 @@ def targets(hooks, flags):
         if cls == "android.content.pm.PackageManager":
             cls = "android.app.ApplicationPackageManager"
         args = "".join(map(descriptor, hook["parameterTypes"]))
-        key = descriptor(cls) + "->" + name + "(" + args + ")" + descriptor(hook["returnType"])
+        key = descriptor(cls) + "->" + name + "(" + args + ")" + descriptor(result)
         if key in restricted:
             yield key
 

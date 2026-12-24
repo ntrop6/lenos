@@ -156,10 +156,10 @@ index 68d0176c..7bb83a1e 100644
      // Setting a null value deletes the setting
 diff --git a/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
 new file mode 100644
-index 00000000..e8ff8e9b
+index 00000000..6f3284ee
 --- /dev/null
 +++ b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,235 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -227,12 +227,20 @@ index 00000000..e8ff8e9b
 +
 +    Target target(XHook hook, Class<?> cls, Class<?>[] params, Class<?> result) {
 +        String name = hook.getMethodName();
-+        if (!hook.isBuiltin() || hook.isOptional() || name == null || name.startsWith("#")
-+                || name.contains(":") || result == null || platformKeys.isEmpty()) return null;
++        if (!hook.isBuiltin() || name == null || name.startsWith("#")
++                || name.contains(":") || platformKeys.isEmpty()) return null;
++        // These CP2A built-ins omit the result in hooks.json. The complete owner,
++        // arguments and return type must still match a reviewed framework key.
++        Class<?> type = result != null ? result : switch (name) {
++            case "execStartActivitiesAsUser" -> int.class;
++            case "sendOrderedBroadcast", "sendOrderedBroadcastAsUser" -> void.class;
++            default -> null;
++        };
++        if (type == null) return null;
 +        String key = "L" + cls.getName().replace('.', '/') + ";->" + name
-+                + java.lang.invoke.MethodType.methodType(result, params).toMethodDescriptorString();
++                + java.lang.invoke.MethodType.methodType(type, params).toMethodDescriptorString();
 +        if (!platformKeys.contains(key)) return null;
-+        return resolved.computeIfAbsent(key, k -> new Target(k, cls, name, params, result));
++        return resolved.computeIfAbsent(key, k -> new Target(k, cls, name, params, type));
 +    }
 +
 +    // Run explicitly named callers through the interpreter too, even if they
@@ -856,10 +864,10 @@ index b39e722f..92c4911f 100644
      <string name="title_license" translatable="false">
 diff --git a/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
 new file mode 100644
-index 00000000..59453f0a
+index 00000000..b17413ef
 --- /dev/null
 +++ b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,280 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -1094,6 +1102,23 @@ index 00000000..59453f0a
 +        backend.accept(0, frame);
 +        assertNull(frame[2]);
 +        assertEquals(7, frame[1]);
++    }
++
++    @Test public void optionalBuiltinsRequireExactPlatformDescriptors() throws Throwable {
++        String json = """
++                {"collection":"Privacy","group":"Test.Group","name":"Broadcast","author":"lenOS",
++                 "className":"java.lang.String","methodName":"sendOrderedBroadcast","builtin":true,
++                 "parameterTypes":["int"],"minSdk":0,"optional":true,"luaScript":"function before(h,p) end"}
++                """;
++        LenosArtBackend backend = new LenosArtBackend(targets -> {}, java.util.Set.of(
++                "Ljava/lang/String;->sendOrderedBroadcast(I)V"), null);
++        XHook hook = XHook.fromJSON(json);
++        Class<?>[] params = {int.class};
++        assertTrue(hook.isOptional());
++        assertEquals(void.class, backend.target(hook, String.class, params, null).result);
++        assertNull(backend.target(hook, String.class, params, int.class));
++        assertNull(backend.target(hook, String.class, new Class<?>[]{long.class}, null));
++        assertNull(backend.target(XHook.fromJSON(json.replace("true", "false")), String.class, params, null));
 +    }
 +
 +    @Test public void namedCallerSharesItsRegistrationWithLaterHook() throws Exception {
