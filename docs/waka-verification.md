@@ -14,14 +14,17 @@ bootloader, current Android Platform Tools and matching Nothing firmware
 (`Asteroids_C5.0-261106-1007`). Keep your previous screen lock available:
 Android may request it after a reset.
 
-1. Download the **fastboot** archive, `avb_pkmd.bin` (public verified boot
-   key) and `SHA256SUMS` from the same release.
-2. Verify the download, then extract it into an empty folder. On Linux:
+1. Download **all eight fastboot parts** (`.001` through `.008`), `avb_pkmd.bin`
+   (public verified boot key) and `SHA256SUMS` into one empty folder.
+2. Join the parts and check the archive and key. On Linux, run these commands
+   in the download folder. Stop if any command fails:
 
    ```sh
-   grep -E '  (lenOS-Waka-1.0.0-Phone3a-BakaSU-fastboot.tar.xz|avb_pkmd.bin)$' SHA256SUMS | sha256sum --check
+   rom=lenOS-Waka-1.0.0-Phone3a-BakaSU-fastboot.tar.xz
+   cat "$rom".00[1-8] > "$rom"
+   grep -v 'kernel-source' SHA256SUMS | sha256sum --check
    mkdir waka
-   tar -xJf lenOS-Waka-1.0.0-Phone3a-BakaSU-fastboot.tar.xz -C waka
+   tar -xJf "$rom" -C waka
    cd waka
    sha256sum --check SHA256SUMS
    ```
