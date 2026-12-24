@@ -6,10 +6,20 @@
 
 lenOS is a personal Android build for keeping work, browsing and Google apps in separate users. It starts rootless and Google-free. Network access, private data and offline appearance settings live in **Settings → lenOS**.
 
-[Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
+[Hardware verification](docs/waka-verification.md) · [Build guide](docs/build.md) · [Feature reference](docs/features.md) · [System connections](docs/system-connections.md) · [Device tree](https://github.com/ntrop6/android_device_nothing_asteroids)
 
-> [!IMPORTANT]
-> **Bring-up in progress.** This repository contains source patches and build tools. No Waka OTA has been verified on either phone. Bootloader relocking is unsupported. An unlocked bootloader allows someone with physical access to replace the OS. Read the [device and verified boot notes](docs/flash-and-lock.md) before flashing.
+## Verified on Nothing Phone (3a) · 24 December 2026
+
+**Waka 1.0.0 booted with a locked bootloader on an A059.** Android reported
+`yellow` (custom AVB key), enforcing verity and SELinux, and encrypted storage.
+The running AVB digest matched the signed images after the factory reset.
+See the [verification record](docs/waka-verification.md) for the exact build and checks.
+
+> [!WARNING]
+> **Known issue: PIN setup is blocked when Factory Reset Protection remains active after setup.**
+> This result covers one combined build on the Phone (3a). The (3a) Pro, a complete OTA update
+> and recovery from a failed locked boot remain unverified. [Relocking wipes data](docs/flash-and-lock.md)
+> and is not a supported installation procedure.
 
 ## What changes on the phone
 
@@ -22,7 +32,7 @@ lenOS is a personal Android build for keeping work, browsing and Google apps in 
 | **Offline controls** | The Owner can add the Offline tile. An optional device-wide limit keeps zero cached processes; active services and scheduled jobs can still run. |
 | **Appearance** | [Axion Theme Studio](docs/axion-ui.md) brings offline palettes, accent colors and previews into Settings. Customize Quick Settings, notifications and the launcher locally. |
 
-The base omits Updater, Jelly, Etar, Twelve, Recorder, Glimpse and AudioFX. [Optional root packaging](docs/root.md) is a separate post-build step.
+The base omits Updater, Jelly, Etar, Twelve, Recorder, Glimpse and AudioFX. [Root is optional](docs/root.md).
 
 ## Choose a build
 
@@ -44,18 +54,24 @@ cd lenos
 
 Choose a profile, then **1 Check setup**, **2 Prepare source** or **3 Prepare and build**. Supply the Android source path when asked. The build uses `lunch lenos_asteroids-user` and `m bacon`. Release signing is separate.
 
-### Android 17 runtime lab
+### Combined build tested on hardware
 
-The [rootless Doppel lab](rootless-doppel/README.md) connects Doppel’s rule manager to Android app startup and ART. It is **outside all three profiles**. The [runtime notes and probe](rootless-doppel/art17/README.md) describe callback coverage, process-wide interpretation costs and the tests still needed on Android 17. The standard Private app data controls work independently of this lab.
+The [combined build](combined/README.md) is separate from the numbered profiles.
+It brings together Experimental, Sandboxed Play compatibility and [Doppel](rootless-doppel/README.md)
+on Android 17 CP2A. The tested variant also used a matched kernel with [built-in BakaSU v1.0.0](docs/root.md#waka-built-in-kernel-first-boot-manager).
+No Play Store, Play services or Google Services Framework APKs were bundled.
 
-The separate [Waka combined build](combined/README.md) layers Experimental, Sandboxed Play and the Doppel lab on Android 17 CP2A. It is an opt-in source integration, not a verified release.
+Doppel runs through Android app startup and ART without requiring root or Xposed.
+ART now interprets selected methods and named callers instead of the entire app.
+Gallery and WhatsApp both reported hook use with **zero installation errors** in the
+post-fix startup sample. See [runtime coverage and limitations](rootless-doppel/art17/README.md).
 
 ## Review and test
 
 | Path | Contents |
 | --- | --- |
 | [`patches/`](patches/) | Ordered changes grouped by upstream Android project |
-| [`config/`](config/) · [`rro/`](rro/) · [`sepolicy/`](sepolicy/) | Product configuration, resource overlays and SELinux policy |
+| [`config/`](config/) · [`rro/`](rro/) · [`patches/system_sepolicy/`](patches/system_sepolicy/) | Product configuration, resource overlays and SELinux policy |
 | [`app/`](app/) · [`tools/`](tools/) | System apps, patch tooling and build helpers |
 | [`tests/`](tests/) | Host checks for patch application, source and resources |
 

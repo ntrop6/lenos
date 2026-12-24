@@ -1,6 +1,8 @@
 # Opt-in root
 
-The default lenOS build is rootless. Root is an explicit, post-build choice:
+The default lenOS build is rootless. The [verified A059 build](waka-verification.md)
+used [built-in BakaSU](#waka-built-in-kernel-first-boot-manager). The separate
+post-build module workflow uses:
 
 ```bash
 LENOS_ROOT=bakasu LENOS_ROOT_LKM=/path/to/kernelsu.ko ./lenos-1.0-shizuku.sh root-prepare
@@ -46,8 +48,8 @@ failures do not silently select an older version. For a deliberately offline
 reproduction, `LENOS_BAKASU_OFFLINE=1` selects the pinned inputs with their
 normal hash and certificate checks. Rootless builds make no release request.
 
-This is not an official or supported root method. It changes the attack surface
-and it has not been boot-tested on hardware. Do not treat a successful
+The external module workflow is not the hardware-tested configuration.
+It changes the attack surface. Do not treat a successful
 `avbroot ota verify` as proof that the device will boot.
 
 ## What this does and does not do
@@ -278,7 +280,8 @@ unsupported.
 
 ## Installing the manager
 
-The manager is deliberately not part of the OS image. After the root OTA boots:
+For the external module workflow only, the manager is not part of the OS image.
+After the root OTA boots:
 
 ```bash
 adb install -r lenos-asteroids-bakasu-manager.apk

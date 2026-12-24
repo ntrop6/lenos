@@ -1,9 +1,8 @@
 # Local personalization (Axion-inspired)
 
-Status: **source-complete, not built or device-validated.** This is the first
-slice of the lenOS visual-customization layer. It deliberately does not import
-AxionOS source; it establishes the local-only architecture and the first
-user-visible controls.
+The [A059 build](waka-verification.md) includes the Settings panel and Axion
+Theme Studio. The initial local controls use overlays; the later palette
+engine and UI ports are credited below. Full visual validation is pending.
 
 Base: LineageOS 24.0 / Android 17 (`asteroids`).
 

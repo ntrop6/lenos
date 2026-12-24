@@ -174,8 +174,8 @@ image.
 Packaging re-signs `init_boot` and the OS AVB partitions, then verifies the final
 OTA and its init_boot ramdisk.
 
-Read [`root.md`](root.md) before using it. Root has not been boot-tested, and
-locking is still not supported.
+Read [`root.md`](root.md) before using it. The [A059 test](waka-verification.md)
+used built-in BakaSU, not this external module workflow. Relocking remains unsupported.
 
 ## Tests
 

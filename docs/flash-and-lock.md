@@ -1,5 +1,9 @@
 # Flashing and locking
 
+The [A059 verification record](waka-verification.md) documents a successful
+locked boot with a custom key and a subsequent PIN setup failure. This was
+one combined image set. It does not establish a safe general lock procedure.
+
 This is not a general flashing guide. It records the rules that apply to this
 device build. If you are not already comfortable with `fastboot`, recovery, and
 verified boot, stop here.

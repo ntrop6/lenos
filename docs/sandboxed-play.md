@@ -7,8 +7,8 @@ The [combined lab](../combined/README.md) excludes these and both Google
 hotword enrollment apps. The optional
 build adds GrapheneOS's GmsCompat framework, companion and support library.
 It does not add Play services, the Play Store, or Google Services Framework
-to the system image. Hardware and Play sign-in have not yet been tested
-with this lenOS build.
+to the system image. The [combined build booted on A059](waka-verification.md);
+Play sign-in and compatibility still need testing.
 
 ## Source and build
 

@@ -83,10 +83,8 @@ Never leave a partially applied series in the tree.
 
 ## Safety
 
-Experimental means **source-complete, not validated**:
-
-* no full `asteroids` build has been run for this combined series;
-* no image has been flashed, wiped, relocked or booted;
+The [combined A059 build](waka-verification.md) booted with this series.
+Feature-specific validation is incomplete:
 * untested items include fs-verity updates, Seedvault restore migration, ENF-1
   ptrace behavior, Setup Wizard verified-boot states, HTS-1 thread-stack
   behavior/compatibility, and every OPSEC UI flow. The promoted USB and cellular
@@ -122,7 +120,7 @@ The main thread is intentionally unchanged because
 
 This is not `hardened_malloc`, MTE/TBI, BTI/PAC, exec spawning, JIT policy or a
 sandbox. It only makes a stack overflow less likely to overwrite
-`pthread_internal_t` and TLS. It has not been built or booted, and the extra
+`pthread_internal_t` and TLS. The extra
 virtual address space and app/ART compatibility are unmeasured. See
 [`../experimental/docs/verification.md`](../experimental/docs/verification.md)
 for the required boot and thread-stress checks, and

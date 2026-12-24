@@ -3,9 +3,9 @@
 A working list of what the default series changes, with the limits that matter.
 Base: LineageOS 24.0 (`asteroids` = Nothing Phone (3a) / (3a) Pro).
 
-All features below are **source-complete**: patches, resources and tests are in
-this repository. None of it has been verified on a running device yet. Until a
-build has been checked on hardware, treat every feature as bring-up.
+The [Phone (3a) verification record](waka-verification.md) lists the checks
+performed on the combined build. The feature descriptions below describe
+the source; they are not a per-feature hardware test report.
 
 ## First-boot defaults (Settings.Global)
 

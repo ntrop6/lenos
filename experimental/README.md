@@ -1,29 +1,25 @@
 # Experimental work
 
-This is the optional second patch series. It is not part of the default build,
-and the combined default + experimental image has not been built or booted.
-
-The series exists for changes that are source-complete but still need a build
-and a device to validate. Keeping it separate means a failed experiment cannot
-stop the default series from applying.
+This optional series was included in the [Phone (3a) hardware test](../docs/waka-verification.md).
+The default build does not enable it. Individual behaviors still require testing.
 
 ## What is here
 
 | Feature | Patch | State |
 |---|---|---|
-| **#20** fs-verity enforcement for system-app updates | `frameworks_base/0001-system-app-update-verity.patch` | Implemented; static checks pass; **not built or booted** |
-| **#21** reject same/older system-app updates across reboot | same patch (GrapheneOS `PackageVerityExt` pair) | Implemented; static checks pass; **not built or booted** |
-| **#25** screenshot sound follows the system sound-effects setting | `frameworks_base/0002-screenshot-sound-settings.patch` | Implemented; static checks pass; **not built or booted** |
-| **#17** on-device crash/ANR log viewer | `packages_apps_Settings/0001-crash-log-viewer.patch` | Implemented; local-only; **not built** |
-| **#28** Setup Wizard unlocked-bootloader warning | `packages_apps_SetupWizard/0001-bootloader-unlocked-warning.patch` | Implemented; **not built** |
-| **#23 partial / ENF-1** global opt-in native-debugging block | `frameworks_base/0005-native-debugging-block.patch` + `packages_apps_Settings/0005-native-debugging-block.patch` | Implemented source-only; **not per-app** and **not built** |
-| **HTS-1 / #33 partial** hardened thread stacks | `bionic/0001-hardened-thread-stacks.patch` | Implemented source-only; **experimental-only**, **not built or booted** |
+| **#20** fs-verity enforcement for system-app updates | `frameworks_base/0001-system-app-update-verity.patch` | Implemented; static checks pass; runtime test pending |
+| **#21** reject same/older system-app updates across reboot | same patch (GrapheneOS `PackageVerityExt` pair) | Implemented; static checks pass; runtime test pending |
+| **#25** screenshot sound follows the system sound-effects setting | `frameworks_base/0002-screenshot-sound-settings.patch` | Implemented; static checks pass; runtime test pending |
+| **#17** on-device crash/ANR log viewer | `packages_apps_Settings/0001-crash-log-viewer.patch` | Implemented; local-only; runtime test pending |
+| **#28** Setup Wizard unlocked-bootloader warning | `packages_apps_SetupWizard/0001-bootloader-unlocked-warning.patch` | Implemented; runtime test pending |
+| **#23 partial / ENF-1** global opt-in native-debugging block | `frameworks_base/0005-native-debugging-block.patch` + `packages_apps_Settings/0005-native-debugging-block.patch` | Implemented; **not per-app** and runtime test pending |
+| **HTS-1 / #33 partial** hardened thread stacks | `bionic/0001-hardened-thread-stacks.patch` | Implemented; **experimental-only**, runtime test pending |
 | **#27** Seedvault/GrapheneOS app-id isolation | `packages_apps_Seedvault/0001-grapheneos-app-id-prefix.patch` | Implemented prefix port + GrapheneOS chunker; **restore compatibility unverified** |
-| **OPS-1** metadata-scrubbing share target | Stable `app/LenosCleanShare` | Implemented; re-encodes images; **not built** |
-| **OPS-2** one-tap Offline radio tile | Stable `frameworks_base/0034` | Implemented in SystemUI; **not built** |
-| **OPS-3** clear clipboard on screen off | `frameworks_base/0004-clipboard-clear-on-screen-off.patch` + `packages_apps_Settings/0003-clipboard-privacy.patch` | Implemented; opt-in; **not built** |
-| **OPS-4 / #8 stage 2** per-app clipboard read control | `packages_apps_Settings/0004-clipboard-app-access.patch` | Implemented with AOSP's existing `OP_READ_CLIPBOARD` AppOps policy; **not built** |
-| **OPS-5** tracking-parameter scrubber for shared text | Stable `app/LenosCleanShare` | Implemented; local-only link sanitizer; **not built** |
+| **OPS-1** metadata-scrubbing share target | Stable `app/LenosCleanShare` | Implemented; re-encodes images; runtime test pending |
+| **OPS-2** one-tap Offline radio tile | Stable `frameworks_base/0034` | Implemented in SystemUI; runtime test pending |
+| **OPS-3** clear clipboard on screen off | `frameworks_base/0004-clipboard-clear-on-screen-off.patch` + `packages_apps_Settings/0003-clipboard-privacy.patch` | Implemented; opt-in; runtime test pending |
+| **OPS-4 / #8 stage 2** per-app clipboard read control | `packages_apps_Settings/0004-clipboard-app-access.patch` | Implemented with AOSP's existing `OP_READ_CLIPBOARD` AppOps policy; runtime test pending |
+| **OPS-5** tracking-parameter scrubber for shared text | Stable `app/LenosCleanShare` | Implemented; local-only link sanitizer; runtime test pending |
 
 `STATUS.md` tracks the workstreams that are still blocked and why. The table
 above is not a statement that the rest of the roadmap is done.

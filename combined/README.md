@@ -1,5 +1,9 @@
 # Waka combined build (Android 17, CP2A)
 
+[Verified on a Nothing Phone (3a)](../docs/waka-verification.md) with a custom
+AVB key and locked bootloader. Read the PIN setup issue before attempting
+installation. The tested image used a matched built-in BakaSU kernel.
+
 This is the source stack for the asteroids integration build. Use a separate
 checkout from the numbered profiles. The device, Nothing hardware and vendor
 changes are patches against the original projects, not replacement trees.
@@ -59,8 +63,9 @@ for `build/soong` that sets four Go workers, a 14 GiB soft heap limit and
 `GOGC=30` in a deterministic order. It is outside the combined series.
 
 `m bacon` produces a build-key OTA, not a signed BakaSU release. Keep the
-signing keys outside Git. For the rooted variant, use `LENOS_ROOT=bakasu`
-only with a module built against this exact kernel configuration, compiler
-and symbol versions. Verify the base and final OTA signatures, AVB chain,
+signing keys outside Git. For the [built-in manager](../docs/root.md#waka-built-in-kernel-first-boot-manager),
+set `LENOS_ROOT=bakasu LENOS_BAKASU_BUILTIN=1` before the build and stage
+the verified manager. Those flags do not compile BakaSU into the kernel.
+Verify the base and final OTA signatures, AVB chain,
 ramdisk and APK inventory before treating an artifact as complete. Neither
 hardware boot nor runtime privacy enforcement is established by compilation.
