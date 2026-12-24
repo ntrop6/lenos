@@ -1,10 +1,7 @@
 """USB data-line control (Tier 2 #22, stable).
 
-The implementation uses Android's existing per-port ``enableUsbData`` HAL
-operation instead of a vendor sysfs node. That makes it portable, but it also
-means the policy is a no-op on USB HALs that do not implement the operation;
-the Settings screen reports the unsupported state and the source-level tests
-record the limitation.
+The framework gates gadget functions independently of per-port HAL support.
+The Android UsbHandlerTest in the patch exercises an active ADB/MTP session.
 """
 from __future__ import annotations
 
@@ -28,8 +25,10 @@ class TestUsbPortSecurityFramework(LenosPatchTest):
                 "core/java/android/hardware/usb/IUsbManager.aidl",
                 "core/java/android/hardware/usb/UsbManager.java",
                 "core/java/android/hardware/usb/UsbPortSecurity.java",
+                "services/usb/java/com/android/server/usb/UsbDeviceManager.java",
                 "services/usb/java/com/android/server/usb/UsbPortSecurityController.java",
                 "services/usb/java/com/android/server/usb/UsbService.java",
+                "tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java",
             ]),
         )
 
@@ -85,6 +84,8 @@ class TestUsbPortSecurityFramework(LenosPatchTest):
                 "core/java/android/hardware/usb/UsbPortSecurity.java",
                 "services/usb/java/com/android/server/usb/UsbPortSecurityController.java",
                 "core/java/android/hardware/usb/UsbManager.java",
+                "services/usb/java/com/android/server/usb/UsbDeviceManager.java",
+                "tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java",
                 "services/usb/java/com/android/server/usb/UsbService.java"):
             self.assert_java_syntax(rel)
 

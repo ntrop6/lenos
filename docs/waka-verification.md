@@ -4,6 +4,9 @@ This [preview](https://github.com/ntrop6/lenos/releases/tag/v1.0.0-waka) is a
 **rooted fastboot image set** for the Phone (3a), model A059. It is not a
 recovery OTA. The (3a) Pro is untested.
 
+**Turn off USB debugging after verification.** In this preview, a previously
+authorized computer can keep using ADB while the screen is locked.
+
 ## Clean install
 
 Back up your data first. **Installation erases the phone.** Use an unlocked

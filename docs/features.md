@@ -143,7 +143,7 @@ push and other work can still run; apps may reload more often.
 | FBE filename padding | `system_extras/0001` (GrapheneOS port) | every encryption policy created by this build pads filenames to 32 bytes instead of AOSP's 16 (GrapheneOS commit "pad filenames to 32 bytes instead of 16 or 4 bytes"), hiding filename lengths better. The pre-R 4-byte compatibility branch is dropped (`PRODUCT_SHIPPING_API_LEVEL := 35` makes it unreachable); `vold` picks the flags up through `libfscrypt`. Only applies to policies created after flashing (see limits) |
 | Memory hygiene on lock | `frameworks_base/0024` (GrapheneOS port) | when the keyguard starts showing, both SystemUI and system_server run a full compacting GC (`System.gc(); System.runFinalization(); System.gc();`), releasing memory that is no longer reachable and reducing how long sensitive data (lock credentials, derived keys) sits in the heap — the complement to the auto-reboot timer. SystemUI runs it in `handleShowInner`; system_server runs it on the transition-gated `setLockScreenShown` binder thread right after the lock transition and outside the global lock |
 | Lock-screen end session hidden | `frameworks_base/0028` (GrapheneOS port) | the lock screen never offers the "End session" (logout) button: GrapheneOS short-circuits `KeyguardIndicationController.updateLockScreenLogoutView()` with `if (false && …)`, because anyone holding the locked device could otherwise terminate the session and close every app without credentials. The action stays available from the power menu, where the lock-screen restrictions apply. GrapheneOS's A17 DevicePolicyManager logout split (`isPolicyManagerLogoutEnabled`) is an A17-only refactor and is not ported |
-| USB data off while locked | `frameworks_base/0030` + `packages_apps_Settings/0005` | **on by default on every build.** The five GrapheneOS-compatible modes (`0` all ports blocked, `1` charging only, `2` charging only when locked, `3` charging only when locked after first unlock, `4` all ports enabled) and the `persist.security.usb_mode` key are preserved. The default is `MODE_CHARGING_ONLY_WHEN_LOCKED`; debuggable builds no longer default to data-enabled, so adb needs an explicit mode change while unlocked. A controller applies the mode on boot, keyguard lock/unlock and first unlock, and Settings rejects ordinary data enables while the policy is blocking. Uses AOSP's per-port `UsbPortManager.enableUsbData`; if the vendor USB HAL does not implement it, the calls fail without changing state and Settings reports "unsupported" when Android exposes no ports (modes 0 and 1 both block data lines, not VBUS) |
+| USB data off while locked | `frameworks_base/0030` + `packages_apps_Settings/0005` | Charging only while locked is the default. **Waka 1.0.0 preview:** an authorized computer can retain ADB access while locked. Turn off USB debugging after setup. Newer source also disconnects USB gadget functions independently of the port controller. Physical data-line isolation still depends on the device. |
 
 ## Framework infrastructure
 
@@ -383,9 +383,9 @@ USB and cellular security have their own device-dependent checks:
   controller then applies `2`, charging only when locked). Lock the device
   with a USB data device attached: it must disappear while charging continues,
   and re-enumerate after unlock. `adb logcat -s UsbPortSecurity` must show the
-  mode and port count; an unsupported HAL logs an error and changes nothing.
-  On a debuggable build the default is still `2`, so adb requires selecting
-  `4` in Settings while unlocked.
+  mode and port count. Test an authorized ADB shell and MTP session already
+  connected at lock, then unplug and reconnect while still locked. Neither
+  should work until unlock. Check physical port status separately.
 * Open **Settings → Network & internet → SIMs → Cellular security**. On a
   modem that reports network HAL 2.1/2.2, "Require encryption" and "Cellular
   security notifications" are on by default; on an older or unimplemented

@@ -60,7 +60,7 @@ index b13fc1aec6e4f1087789c2ddbdae889a5d440a0c..c67328a163e94fccab5bfec5cac1e7ab
          List<UsbPort> changedPorts = new ArrayList<>();
 diff --git a/core/java/android/hardware/usb/UsbPortSecurity.java b/core/java/android/hardware/usb/UsbPortSecurity.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b7964fcf4c711f8e827ab1a299c3207e27bef4e
+index 0000000000000000000000000000000000000000..046c4507adf7edc1baa7f8b49fab183412de4c6a
 --- /dev/null
 +++ b/core/java/android/hardware/usb/UsbPortSecurity.java
 @@ -0,0 +1,89 @@
@@ -153,12 +153,115 @@ index 0000000000000000000000000000000000000000..1b7964fcf4c711f8e827ab1a299c3207
 +        SystemProperties.set(MODE_SETTING, Integer.toString(mode));
 +    }
 +}
+diff --git a/services/usb/java/com/android/server/usb/UsbDeviceManager.java b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+index dad657b08fc993d3648139c7b0ff925d379df488..d9bebb2d2087893768dce1e5bd39d9c53e01b9e7 100644
+--- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java
++++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+@@ -234,6 +234,12 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+     private static final String ADB_NOTIFICATION_CHANNEL_ID_TV = "usbdevicemanager.adb.tv";
+     private UsbHandler mHandler;
+ 
++    // The port HAL can reject data-line requests. Independently tear down the
++    // gadget, including an already enumerated ADB connection, on its own looper.
++    void setPortSecurityBlocked(boolean blocked) {
++        mHandler.post(() -> mHandler.applyPortSecurity(blocked));
++    }
++
+     private final Object mLock = new Object();
+ 
+     private final Context mContext;
+@@ -823,6 +829,15 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         private boolean mHideUsbNotification;
+         private boolean mSupportsAllCombinations;
+         private boolean mScreenLocked;
++        protected boolean mPortSecurityBlocked = true;
++
++        void applyPortSecurity(boolean blocked) {
++            mPortSecurityBlocked = blocked;
++            // FUNCTION_NONE normally means "charging" (ADB or MTP), and may
++            // already be cached. Always force a real gadget reconfiguration.
++            setEnabledFunctions(blocked || mScreenLocked ? UsbManager.FUNCTION_NONE
++                    : mScreenUnlockedFunctions, true, sUsbOperationCount.incrementAndGet());
++        }
+         private boolean mIsKeyguardShowing;
+         private boolean mSystemReady;
+         private Intent mBroadcastedIntent;
+@@ -1407,6 +1422,9 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+          * charging are accounted for.
+          */
+         long getAppliedFunctions(long functions) {
++            if (mPortSecurityBlocked) {
++                return UsbManager.FUNCTION_NONE;
++            }
+             if (functions == UsbManager.FUNCTION_NONE) {
+                 return getChargingFunctions();
+             }
+@@ -2124,6 +2142,8 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+             final boolean usbConnected = mConnected || mHostConnected;
+             final boolean shouldRestrict = (restrictUsb == 1 && mIsKeyguardShowing && !usbConnected)
+                     || restrictUsb == 2;
++            // Only the port controller may release its own restriction.
++            if (!shouldRestrict && mPortSecurityBlocked) return;
+ 
+             UsbManager usbManager = mContext.getSystemService(UsbManager.class);
+             try {
+@@ -2300,6 +2320,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         @Override
+         protected void setEnabledFunctions(long usbFunctions,
+                 boolean forceRestart, int operationId) {
++            if (mPortSecurityBlocked) usbFunctions = UsbManager.FUNCTION_NONE;
+             boolean usbDataUnlocked = isUsbDataTransferActive(usbFunctions);
+             if (DEBUG) {
+                 Slog.d(TAG, "setEnabledFunctions functions=" + usbFunctions +
+@@ -2390,7 +2411,11 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+             }
+             functions = applyAdbFunction(functions);
+ 
+-            String oemFunctions = applyOemOverrideFunction(functions);
++            if (mPortSecurityBlocked) {
++                functions = UsbManager.USB_FUNCTION_NONE;
++            }
++            String oemFunctions = mPortSecurityBlocked ? UsbManager.USB_FUNCTION_NONE
++                    : applyOemOverrideFunction(functions);
+ 
+             if (!isNormalBoot() && !mCurrentFunctionsStr.equals(functions)) {
+                 setSystemProperty(getPersistProp(true), functions);
+@@ -2680,8 +2705,10 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                         try {
+                             mUsbGadgetHal = UsbGadgetHalInstance.getInstance(mUsbDeviceManager,
+                                     null);
+-                            if (!mCurrentFunctionsApplied && !preexisting) {
+-                                setEnabledFunctions(mCurrentFunctions, false, operationId);
++                            if (!preexisting
++                                    && (mPortSecurityBlocked || !mCurrentFunctionsApplied)) {
++                                setEnabledFunctions(mCurrentFunctions, mPortSecurityBlocked,
++                                        operationId);
+                             }
+                         } catch (NoSuchElementException e) {
+                             Slog.e(TAG, "Usb gadget hal not found", e);
+@@ -2805,6 +2832,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+ 
+         @Override
+         protected void setEnabledFunctions(long functions, boolean forceRestart, int operationId) {
++            if (mPortSecurityBlocked) functions = UsbManager.FUNCTION_NONE;
+             if (DEBUG) {
+                 Slog.d(TAG, "setEnabledFunctionsi " +
+                         "functions=" + functions +
+@@ -2829,7 +2857,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                 boolean chargingFunctions = functions == UsbManager.FUNCTION_NONE;
+                 functions = getAppliedFunctions(functions);
+ 
+-                if (mUsbDeviceManager.mEnableAoaUserspaceImplementation) {
++                if (!mPortSecurityBlocked && mUsbDeviceManager.mEnableAoaUserspaceImplementation) {
+                     // Always add CTRL if userspace aoa is enabled
+                     functions = functions | FUNCTION_CTRL;
+                 }
 diff --git a/services/usb/java/com/android/server/usb/UsbPortSecurityController.java b/services/usb/java/com/android/server/usb/UsbPortSecurityController.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07e19cbbb5
+index 0000000000000000000000000000000000000000..b27c8ab718d7004bfbb64bc39a47256fe3c28cf2
 --- /dev/null
 +++ b/services/usb/java/com/android/server/usb/UsbPortSecurityController.java
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,179 @@
 +/*
 + * Copyright (C) 2026 The lenOS Project
 + *
@@ -182,8 +285,12 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +import android.hardware.usb.UsbOperationInternal;
 +import android.hardware.usb.UsbPort;
 +import android.hardware.usb.UsbPortSecurity;
++import android.hardware.usb.UsbPortStatus;
 +import android.os.UserHandle;
++import android.util.ArraySet;
 +import android.util.Slog;
++
++import com.android.server.FgThread;
 +
 +import java.util.concurrent.atomic.AtomicInteger;
 +
@@ -191,31 +298,31 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 + * Applies the lenOS USB data-line policy using the standard USB HAL
 + * {@code enableUsbData} operation.
 + *
-+ * <p>This intentionally does not depend on a vendor-specific sysfs node. If
-+ * the HAL does not implement the operation, the calls fail and the device
-+ * keeps its existing behaviour.</p>
++ * Gadget functions are gated independently of the vendor port HAL.
 + */
 +final class UsbPortSecurityController {
 +    private static final String TAG = "UsbPortSecurity";
 +
 +    private final UsbPortManager mPortManager;
++    private final UsbDeviceManager mDeviceManager;
 +    private final KeyguardManager mKeyguardManager;
 +    private final AtomicInteger mOperationId = new AtomicInteger();
 +
-+    private volatile boolean mBlockingData;
-+    private boolean mApplied;
++    private volatile boolean mBlockingData = true;
++    private boolean mInitialized;
++    private boolean mLocked = true;
++    private final ArraySet<String> mPendingDisables = new ArraySet<>();
 +    private boolean mUnlockedSinceBoot;
 +
-+    UsbPortSecurityController(Context context, UsbPortManager portManager) {
++    UsbPortSecurityController(Context context, UsbPortManager portManager,
++            UsbDeviceManager deviceManager) {
 +        mPortManager = portManager;
++        mDeviceManager = deviceManager;
 +        mKeyguardManager = context.getSystemService(KeyguardManager.class);
 +    }
 +
-+    void systemReady() {
-+        // If there is no secure keyguard, the first-unlock condition is already
-+        // satisfied. With a secure keyguard this stays false until onScreenLockChange(false).
-+        mUnlockedSinceBoot = mKeyguardManager == null || !mKeyguardManager.isKeyguardLocked();
-+        applyMode();
++    synchronized void systemReady() {
++        onScreenLockChange(mKeyguardManager == null || mKeyguardManager.isKeyguardLocked());
 +    }
 +
 +    boolean isBlockingData() {
@@ -235,7 +342,7 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +        if (!UsbPortSecurity.isValidMode(newValue)) {
 +            throw new IllegalArgumentException("invalid USB port security mode: " + newValue);
 +        }
-+        if (mKeyguardManager != null && mKeyguardManager.isKeyguardLocked()) {
++        if (mLocked || mKeyguardManager == null || mKeyguardManager.isKeyguardLocked()) {
 +            throw new IllegalStateException("device must be unlocked to change USB port security");
 +        }
 +        UsbPortSecurity.setMode(newValue);
@@ -244,6 +351,8 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +    }
 +
 +    synchronized void onScreenLockChange(boolean locked) {
++        // A second keyguard query can still return the previous state.
++        mLocked = locked;
 +        if (!locked) {
 +            mUnlockedSinceBoot = true;
 +        }
@@ -257,15 +366,21 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +        }
 +    }
 +
-+    private void applyMode() {
-+        synchronized (this) {
-+            applyModeLocked();
++    synchronized void onPortChanged() {
++        if (!mBlockingData) return;
++        for (UsbPort port : mPortManager.getPorts()) {
++            if (dataEnabled(port)) enablePortData(port, false);
 +        }
++    }
++
++    private boolean dataEnabled(UsbPort port) {
++        UsbPortStatus status = mPortManager.getPortStatus(port.getId());
++        return status != null
++                && (status.getUsbDataStatus() & UsbPortStatus.DATA_STATUS_ENABLED) != 0;
 +    }
 +
 +    private void applyModeLocked() {
 +        final int mode = UsbPortSecurity.getMode();
-+        final boolean locked = mKeyguardManager != null && mKeyguardManager.isKeyguardLocked();
 +
 +        final boolean block;
 +        switch (mode) {
@@ -274,10 +389,10 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +                block = true;
 +                break;
 +            case UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED:
-+                block = locked;
++                block = mLocked;
 +                break;
 +            case UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED_AFU:
-+                block = !mUnlockedSinceBoot || locked;
++                block = !mUnlockedSinceBoot || mLocked;
 +                break;
 +            case UsbPortSecurity.MODE_ALL_PORTS_ENABLED:
 +                block = false;
@@ -286,11 +401,13 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +                throw new IllegalStateException("invalid USB port security mode: " + mode);
 +        }
 +
-+        if (mApplied && block == mBlockingData) {
++        if (mInitialized && block == mBlockingData) {
 +            return;
 +        }
 +        mBlockingData = block;
-+        mApplied = true;
++        mInitialized = true;
++        mPendingDisables.clear();
++        if (mDeviceManager != null) mDeviceManager.setPortSecurityBlocked(block);
 +
 +        final UsbPort[] ports = mPortManager.getPorts();
 +        Slog.i(TAG, "applying USB port security mode " + mode + ", blocking data=" + block
@@ -301,6 +418,7 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +    }
 +
 +    private void enablePortData(UsbPort port, boolean enable) {
++        if (!enable && !mPendingDisables.add(port.getId())) return;
 +        final int operationId = mOperationId.incrementAndGet();
 +        final UsbOperationInternal callback =
 +                new UsbOperationInternal(operationId, port.getId());
@@ -310,10 +428,21 @@ index 0000000000000000000000000000000000000000..d52574512b5186577cb2bb3a41463b07
 +            Slog.w(TAG, "unable to " + (enable ? "enable" : "disable")
 +                    + " USB data on port " + port.getId(), e);
 +        }
++        if (!enable) {
++            FgThread.getHandler().postDelayed(() -> verifyDisable(port, callback), 2000);
++        }
++    }
++
++    private synchronized void verifyDisable(UsbPort port, UsbOperationInternal callback) {
++        mPendingDisables.remove(port.getId());
++        if (mBlockingData && dataEnabled(port)) {
++            Slog.w(TAG, "Data lines still enabled on " + port.getId()
++                    + "; HAL status=" + callback.getStatus());
++        }
 +    }
 +}
 diff --git a/services/usb/java/com/android/server/usb/UsbService.java b/services/usb/java/com/android/server/usb/UsbService.java
-index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632d796eea2 100644
+index ce7ae67f7508013c34f73144613525f70d79cbe7..dafb564879a93ff51e184ff46310f860d0e49ad3 100644
 --- a/services/usb/java/com/android/server/usb/UsbService.java
 +++ b/services/usb/java/com/android/server/usb/UsbService.java
 @@ -59,6 +59,7 @@ import android.hardware.usb.UsbDevice;
@@ -337,22 +466,32 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
              mPortManager = new UsbPortManager(context);
          }
 +        if (mPortManager != null) {
-+            mPortSecurity = new UsbPortSecurityController(context, mPortManager);
++            mPortSecurity = new UsbPortSecurityController(context, mPortManager, mDeviceManager);
 +        }
  
          onSwitchUser(UserHandle.USER_SYSTEM);
  
-@@ -296,6 +301,9 @@ public class UsbService extends IUsbManager.Stub {
+@@ -260,6 +265,9 @@ public class UsbService extends IUsbManager.Stub {
+                     }
+                 }
+                 if (UsbManager.ACTION_USB_PORT_CHANGED.equals(action)) {
++                    if (mPortSecurity != null) {
++                        mPortSecurity.onPortChanged();
++                    }
+                     boolean enabled = mDevicePolicyManagerInternal.isUsbDataSignalingEnabled();
+                     Slog.i(TAG, "Broadcast ACTION_USB_PORT_CHANGED received, setting USB "
+                             + "data signal to " + enabled);
+@@ -296,6 +304,9 @@ public class UsbService extends IUsbManager.Stub {
          mContext = context;
          mDevicePolicyManagerInternal = LocalServices.getService(DevicePolicyManagerInternal.class);
          mPortManager = usbPortManager;
 +        if (mPortManager != null) {
-+            mPortSecurity = new UsbPortSecurityController(context, mPortManager);
++            mPortSecurity = new UsbPortSecurityController(context, mPortManager, mDeviceManager);
 +        }
          mAlsaManager = usbAlsaManager;
          mUserManager = userManager;
          mSettingsManager = usbSettingsManager;
-@@ -334,6 +342,9 @@ public class UsbService extends IUsbManager.Stub {
+@@ -334,6 +345,9 @@ public class UsbService extends IUsbManager.Stub {
          if (mAuthManager != null) {
              mAuthManager.onUpdateScreenLockedState(locked);
          }
@@ -362,7 +501,7 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
      }
  
      private void setUsbDataSignal(boolean enabled) {
-@@ -414,8 +425,12 @@ public class UsbService extends IUsbManager.Stub {
+@@ -414,8 +428,12 @@ public class UsbService extends IUsbManager.Stub {
          if (mAuthManager != null) {
              mAuthManager.systemReady();
          }
@@ -376,7 +515,7 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
                  || com.android.server.usb.flags.Flags.enableUsb4Tbt()
                  || com.android.server.usb.flags.Flags.enableUsbHostAuthorization()) {
              registerForKeyguardCallbacks();
-@@ -441,6 +456,9 @@ public class UsbService extends IUsbManager.Stub {
+@@ -441,6 +459,9 @@ public class UsbService extends IUsbManager.Stub {
          if (mDeviceManager != null) {
              mDeviceManager.onUnlockUser(user);
          }
@@ -386,7 +525,7 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
      }
  
      /* Returns a list of all currently attached USB devices (host mdoe) */
-@@ -1084,6 +1102,21 @@ public class UsbService extends IUsbManager.Stub {
+@@ -1084,6 +1105,21 @@ public class UsbService extends IUsbManager.Stub {
          }
      }
  
@@ -408,7 +547,7 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
      @Override
      public UsbPortStatus getPortStatus(String portId) {
          Objects.requireNonNull(portId, "portId must not be null");
-@@ -1205,6 +1238,17 @@ public class UsbService extends IUsbManager.Stub {
+@@ -1205,6 +1241,17 @@ public class UsbService extends IUsbManager.Stub {
                  + operationId);
          mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_USB, null);
  
@@ -426,3 +565,56 @@ index ce7ae67f7508013c34f73144613525f70d79cbe7..390c59e7ec87e9a552cf0b7ff413b632
          if (android.hardware.usb.flags.Flags.enableUsbDataSignalStaking()) {
              if (!shouldUpdateUsbSignaling(portId, enable, requester, isInternalRequest)) {
                  try {
+@@ -1297,6 +1344,14 @@ public class UsbService extends IUsbManager.Stub {
+                 + operationId);
+         mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_USB, null);
+ 
++        if (mPortSecurity != null && mPortSecurity.isBlockingData()) {
++            try {
++                callback.onOperationComplete(USB_OPERATION_ERROR_INTERNAL);
++            } catch (RemoteException e) {
++                Slog.w(TAG, "Failed to reject dock data request", e);
++            }
++            return;
++        }
+         if (android.hardware.usb.flags.Flags.enableUsbDataSignalStaking()) {
+             if (!shouldUpdateUsbSignaling(portId, true, callerUid, isInternalRequest)) {
+                 try {
+diff --git a/tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java b/tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java
+index c2d0f7c05b9152029ac13157ec5ad2446970fb89..15b100827602515a4f76cf5a07754aeee3b5a8c2 100644
+--- a/tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java
++++ b/tests/UsbTests/src/com/android/server/usb/UsbHandlerTest.java
+@@ -105,6 +105,7 @@ public class UsbHandlerTest {
+             mUseUsbNotification = false;
+             mIsUsbTransferAllowed = true;
+             mCurrentUsbFunctionsReceived = true;
++            mPortSecurityBlocked = false;
+         }
+ 
+         @Override
+@@ -190,6 +191,25 @@ public class UsbHandlerTest {
+         }
+     }
+ 
++    @SmallTest
++    @Test
++    public void lockTearsDownActiveTransferEvenWithAdbEnabled() {
++        when(mAdbManagerInternal.isAdbEnabled(eq(AdbTransportType.USB))).thenReturn(true);
++        mUsbHandler.applyPortSecurity(false);
++        mUsbHandler.setEnabledFunctions(UsbManager.FUNCTION_MTP, false, 1);
++        assertEquals(UsbManager.FUNCTION_MTP | UsbManager.FUNCTION_ADB,
++                mUsbHandler.getAppliedFunctions(mUsbHandler.getEnabledFunctions()));
++        mUsbHandler.applyPortSecurity(true);
++        assertEquals(UsbManager.FUNCTION_NONE, mUsbHandler.getEnabledFunctions());
++        assertEquals(UsbManager.FUNCTION_NONE,
++                mUsbHandler.getAppliedFunctions(UsbManager.FUNCTION_NONE));
++        assertEquals(UsbManager.FUNCTION_NONE,
++                mUsbHandler.getAppliedFunctions(UsbManager.FUNCTION_RNDIS));
++        mUsbHandler.applyPortSecurity(false);
++        assertEquals(UsbManager.FUNCTION_ADB,
++                mUsbHandler.getAppliedFunctions(UsbManager.FUNCTION_NONE));
++    }
++
+     @SmallTest
+     @Test
+     public void setFunctionsMtp() {
