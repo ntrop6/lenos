@@ -14,15 +14,38 @@ replace a result or exception. The interpreter checks types when restoring
 arguments and returning to the caller. Nested calls from the original method
 are eligible; callbacks themselves suppress reentry on their thread.
 
-The first accepted batch requests process-wide interpretation to cover
-compiled callers with inlined targets. This can significantly slow apps and
-increase power use. The cost, compiled-call coverage and virtual-thread
-behavior are unmeasured. For native calls routed through `ArtMethod::Invoke`,
+Each accepted batch switches only its managed targets and explicitly named
+callers to the interpreter, with at most one stack walk per batch. Other
+methods keep their normal compiled entry points. This avoids forcing the
+entire app into the interpreter. Already-inlined calls outside the registered
+callers may bypass callbacks. Measure coverage and cold-start times on the
+target device before relying on this experimental configuration.
+For native calls routed through `ArtMethod::Invoke`,
 ART constructs a shadow frame and dispatches the same callbacks. A one-shot
 marker lets the original execute through its normal JNI stub. Direct calls
 that bypass `Invoke` are outside this path. Abstract, intrinsic and proxy
 targets are unsupported. A rejected batch is bisected so one unsupported
 method does not discard the rest. Assignment counts do not measure coverage.
+
+### Android 17 restricted methods
+
+The Waka framework contains a fixed set of 80 exact boot method descriptors
+shared by 373 required built-in definitions. Review the list when updating
+the platform or Doppel. From this directory run:
+
+```
+python3 targets.py "$DOPPEL/app/src/main/assets/hooks.json" \
+    "$ANDROID_BUILD_TOP/out/soong/hiddenapi/hiddenapi-flags.csv"
+```
+
+The APK passes a descriptor token only for matching built-ins. The framework
+resolves it against its own set and passes the method directly to ART. No
+hidden method is returned to scripts. The two display panel definitions use
+a typed operation on the process-local DisplayInfo instead of looking up its
+restricted fields from Lua. No hidden API policy change is required.
+
+Build the manager, framework, and ART together. Installing a manager update
+under `/data/app` does not replace the engine loaded from the system image.
 
 Apply the patches together in a lab tree:
 

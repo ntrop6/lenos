@@ -103,7 +103,7 @@ index 9446605..e57f86a 100644
      // generated stub) except during testing and image writing.
 diff --git a/runtime/interpreter/lenos_doppel-inl.h b/runtime/interpreter/lenos_doppel-inl.h
 new file mode 100644
-index 0000000..1509520
+index 0000000..9514d23
 --- /dev/null
 +++ b/runtime/interpreter/lenos_doppel-inl.h
 @@ -0,0 +1,230 @@
@@ -211,9 +211,9 @@ index 0000000..1509520
 +    ScopedAssertNoThreadSuspension no_suspend("lenOS privacy registration");
 +    if (gDoppel == nullptr && first_id == 0) {
 +      gDoppel = new DoppelRegistry{callback, {}, {}};
-+      runtime->GetInstrumentation()->DeoptimizeEverything("lenos-doppel");
 +    }
 +    if (gDoppel != nullptr && gDoppel->roots.size() == static_cast<size_t>(first_id)) {
++      runtime->GetInstrumentation()->DeoptimizeDoppelTargets(methods);
 +      for (jsize i = 0; i < count; ++i) {
 +        gDoppel->Add(methods[i], first_id + i, roots[i]);
 +      }
@@ -386,3 +386,56 @@ index 7227cd9..ed9b55b 100644
      FAST_NATIVE_METHOD(VMRuntime, addressOf, "(Ljava/lang/Object;)J"),
      NATIVE_METHOD(VMRuntime, bootClassPath, "()Ljava/lang/String;"),
      NATIVE_METHOD(VMRuntime, clampGrowthLimit, "()V"),
+diff --git a/runtime/instrumentation.cc b/runtime/instrumentation.cc
+index 1e90935..027b479 100644
+--- a/runtime/instrumentation.cc
++++ b/runtime/instrumentation.cc
+@@ -1291,6 +1291,25 @@ void Instrumentation::Deoptimize(ArtMethod* method) {
+   CHECK_EQ(method->GetEntryPointFromQuickCompiledCode(), GetQuickToInterpreterBridge());
+ }
+
++void Instrumentation::DeoptimizeDoppelTargets(const std::vector<ArtMethod*>& methods) {
++  Locks::mutator_lock_->AssertExclusiveHeld(Thread::Current());
++  bool changed = false;
++  for (ArtMethod* method : methods) {
++    // Native targets use the existing JNI dispatch path, never a managed bridge.
++    if (method->IsNative() || method->IsObsolete() || !AddDeoptimizedMethod(method)) {
++      continue;
++    }
++    if (!InterpreterStubsInstalled()) {
++      UpdateEntryPoints(method, GetQuickToInterpreterBridge());
++      changed = true;
++    }
++  }
++  // One stack walk for the entire accepted batch, not one per definition.
++  if (changed) {
++    InstrumentAllThreadStacks(/*force_deopt=*/false);
++  }
++}
++
+ void Instrumentation::Undeoptimize(ArtMethod* method) {
+   CHECK(!method->IsNative());
+   CHECK(!method->IsProxyMethod());
+diff --git a/runtime/instrumentation.h b/runtime/instrumentation.h
+index c37c883..2ba0ed9 100644
+--- a/runtime/instrumentation.h
++++ b/runtime/instrumentation.h
+@@ -25,6 +25,7 @@
+ #include <optional>
+ #include <queue>
+ #include <unordered_set>
++#include <vector>
+
+ #include "arch/instruction_set.h"
+ #include "base/locks.h"
+@@ -297,6 +298,10 @@ class Instrumentation {
+   EXPORT void Deoptimize(ArtMethod* method)
+       REQUIRES(Locks::mutator_lock_, !Locks::thread_list_lock_);
+
++  // The privacy registry holds the reflected roots until process exit.
++  void DeoptimizeDoppelTargets(const std::vector<ArtMethod*>& methods)
++      REQUIRES(Locks::mutator_lock_, !Locks::thread_list_lock_);
++
+   // Undeoptimze the method by restoring its entrypoints. Nevertheless, a static method
+   // (except a class initializer) set to the resolution trampoline will be updated only once its
+   // declaring class is initialized.

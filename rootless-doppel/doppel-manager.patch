@@ -14,7 +14,7 @@ index a27c09f2..9dd97562 100644
          archivesName = "Doppel-v${android.defaultConfig.versionName}-${android.defaultConfig.versionCode}"
      }
 diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
-index e6a45cb5..dd9eabe0 100644
+index e6a45cb5..d4840c6b 100644
 --- a/app/proguard-rules.pro
 +++ b/app/proguard-rules.pro
 @@ -5,9 +5,7 @@
@@ -27,7 +27,7 @@ index e6a45cb5..dd9eabe0 100644
  -keep class eu.faircode.xlua.XHook { *; }
  -keep class eu.faircode.xlua.XParam { *; }
  # Readable stack traces in the errors shown by the app, the code is small
-@@ -20,3 +18,17 @@
+@@ -20,3 +18,18 @@
 
  # The libxposed API is provided at runtime
  -dontwarn io.github.libxposed.**
@@ -35,6 +35,7 @@ index e6a45cb5..dd9eabe0 100644
 +# Direct lifecycle and transport entry points used by SettingsProvider.
 +-keep public class eu.faircode.xlua.LenosArtBackend {
 +    public <init>(java.util.function.Consumer);
++    public <init>(java.util.function.Consumer, java.util.Set, java.util.function.Predicate);
 +    public void start(android.content.Context);
 +    public void accept(...);
 +}
@@ -115,6 +116,20 @@ index d7fb895c..a0198d65 100644
 
          <!-- AppCompat keeps the language chosen in Settings before Android 13, which keeps it itself; never started -->
          <service
+diff --git a/app/src/main/assets/display_panel.lua b/app/src/main/assets/display_panel.lua
+index d674d377..622a1f13 100644
+--- a/app/src/main/assets/display_panel.lua
++++ b/app/src/main/assets/display_panel.lua
+@@ -296,6 +296,9 @@ function displayinfo(param, info)
+     if info == nil then
+         return false
+     end
++    if lenosPanel ~= nil then
++        return lenosPanel(info), 'panel'
++    end
+     local changed = {}
+     local dpi = luajava.bindClass('android.util.DisplayMetrics').DENSITY_DEVICE_STABLE
+     if info.physicalXDpi ~= dpi or info.physicalYDpi ~= dpi then
 diff --git a/app/src/main/java/eu/faircode/xlua/Data.java b/app/src/main/java/eu/faircode/xlua/Data.java
 index 68d0176c..7bb83a1e 100644
 --- a/app/src/main/java/eu/faircode/xlua/Data.java
@@ -141,10 +156,10 @@ index 68d0176c..7bb83a1e 100644
      // Setting a null value deletes the setting
 diff --git a/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
 new file mode 100644
-index 00000000..d87549eb
+index 00000000..e8ff8e9b
 --- /dev/null
 +++ b/app/src/main/java/eu/faircode/xlua/LenosArtBackend.java
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,227 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -159,19 +174,77 @@ index 00000000..d87549eb
 +import java.util.LinkedHashMap;
 +import java.util.List;
 +import java.util.Map;
++import java.util.Set;
++import java.util.function.Predicate;
 +import java.util.function.BiConsumer;
 +import java.util.function.Consumer;
 +
 +/** Process-local adapter between the Android interpreter and Doppel's script engine. */
 +public final class LenosArtBackend implements XBackend, BiConsumer<Integer, Object[]> {
 +    private static final int ARGS = 5;
-+    private final Consumer<Executable[]> registrar;
-+    private final Map<Executable, Chain> chains = new LinkedHashMap<>();
++    private final Consumer<Object[]> registrar;
++    private final Map<Member, Chain> chains = new LinkedHashMap<>();
++    private final Set<String> platformKeys;
++    private final Map<String, Target> resolved = new LinkedHashMap<>();
++    final Predicate<Object> panel;
 +    private volatile Chain[] active = {};
 +    private boolean collecting = true;
 +
 +    public LenosArtBackend(Consumer<Executable[]> registrar) {
++        this(batch -> registrar.accept(Arrays.copyOf(batch, batch.length, Executable[].class)),
++                Set.of(), null);
++    }
++
++    public LenosArtBackend(Consumer<Object[]> registrar, Set<String> keys, Predicate<Object> panel) {
 +        this.registrar = registrar;
++        this.platformKeys = keys;
++        this.panel = panel;
++    }
++
++    // A non-invokable token for a fixed built-in definition. No hidden Method is
++    // returned to the APK or its Lua environment.
++    static final class Target implements Member {
++        final String key, name;
++        final Class<?> owner, result;
++        final Class<?>[] params;
++        Target(String key, Class<?> owner, String name, Class<?>[] params, Class<?> result) {
++            this.key = key;
++            this.owner = owner;
++            this.name = name;
++            this.params = params.clone();
++            this.result = result;
++        }
++        public Class<?> getDeclaringClass() { return owner; }
++        public String getName() { return name; }
++        public int getModifiers() { return 0; }
++        public boolean isSynthetic() { return false; }
++        public String toString() { return key; }
++    }
++
++    static Class<?>[] parameters(Member member) {
++        return member instanceof Target ? ((Target) member).params : ((Executable) member).getParameterTypes();
++    }
++
++    Target target(XHook hook, Class<?> cls, Class<?>[] params, Class<?> result) {
++        String name = hook.getMethodName();
++        if (!hook.isBuiltin() || hook.isOptional() || name == null || name.startsWith("#")
++                || name.contains(":") || result == null || platformKeys.isEmpty()) return null;
++        String key = "L" + cls.getName().replace('.', '/') + ";->" + name
++                + java.lang.invoke.MethodType.methodType(result, params).toMethodDescriptorString();
++        if (!platformKeys.contains(key)) return null;
++        return resolved.computeIfAbsent(key, k -> new Target(k, cls, name, params, result));
++    }
++
++    // Run explicitly named callers through the interpreter too, even if they
++    // have no callback of their own. A later hook can reuse that same ID.
++    @Override public synchronized boolean deoptimize(Member member) {
++        if (!(member instanceof Executable) || Modifier.isNative(member.getModifiers())
++                || Modifier.isAbstract(member.getModifiers())) return false;
++        if (!chains.containsKey(member)) {
++            if (!collecting) return false;
++            chains.put(member, new Chain(member));
++        }
++        return true;
 +    }
 +
 +    public void start(Context context) throws Throwable {
@@ -184,10 +257,10 @@ index 00000000..d87549eb
 +
 +    @Override
 +    public synchronized void hook(Member member, Callback callback) {
-+        if (!(member instanceof Executable) || Modifier.isAbstract(member.getModifiers())) {
++        if (!(member instanceof Executable || member instanceof Target) || Modifier.isAbstract(member.getModifiers())) {
 +            throw new UnsupportedOperationException("Not an executable target: " + member);
 +        }
-+        Executable target = (Executable) member;
++        Member target = member;
 +        Chain chain = chains.get(target);
 +        if (chain != null) {
 +            chain.add(callback);
@@ -234,10 +307,11 @@ index 00000000..d87549eb
 +    private void register(List<Chain> batch) {
 +        Chain[] previous = active;
 +        Chain[] next = Arrays.copyOf(previous, previous.length + batch.size());
-+        Executable[] methods = new Executable[batch.size()];
++        Object[] methods = new Object[batch.size()];
 +        for (int i = 0; i < methods.length; i++) {
 +            next[previous.length + i] = batch.get(i);
-+            methods[i] = batch.get(i).target;
++            Member target = batch.get(i).target;
++            methods[i] = target instanceof Target ? ((Target) target).key : target;
 +        }
 +        active = next;
 +        try {
@@ -267,10 +341,10 @@ index 00000000..d87549eb
 +    }
 +
 +    private static final class Chain {
-+        final Executable target;
++        final Member target;
 +        volatile Callback[] callbacks = {};
 +
-+        Chain(Executable target) { this.target = target; }
++        Chain(Member target) { this.target = target; }
 +
 +        void add(Callback callback) {
 +            Callback[] next = Arrays.copyOf(callbacks, callbacks.length + 1);
@@ -433,7 +507,7 @@ index 00000000..ccb44020
 +    }
 +}
 diff --git a/app/src/main/java/eu/faircode/xlua/XCore.java b/app/src/main/java/eu/faircode/xlua/XCore.java
-index 54e4db4c..db3b371d 100644
+index 54e4db4c..c266c4ff 100644
 --- a/app/src/main/java/eu/faircode/xlua/XCore.java
 +++ b/app/src/main/java/eu/faircode/xlua/XCore.java
 @@ -807,6 +807,12 @@ class XCore {
@@ -499,6 +573,53 @@ index 54e4db4c..db3b371d 100644
          // Hooks with the same script share the compiled script, and the classes are looked up once, also those which are
          // missing, like of an SDK the app does not have, which all hooks of it name
          Map<String, Script> scripts = new HashMap<>();
+@@ -1143,7 +1152,10 @@ class XCore {
+             paramTypes[i] = resolveClass(names[i], loader, classes);
+         Class<?> returnType = (hook.getReturnType() == null ? null : resolveClass(hook.getReturnType(), loader, classes));
+
+-        Member member = XResolver.resolveTarget(cls, hook.getMethodName(), paramTypes, returnType);
++        Member member = backend instanceof LenosArtBackend
++                ? ((LenosArtBackend) backend).target(hook, cls, paramTypes, returnType) : null;
++        if (member == null)
++            member = XResolver.resolveTarget(cls, hook.getMethodName(), paramTypes, returnType);
+         if (member instanceof Field) {
+             Field field = (Field) member;
+             field.setAccessible(true);
+@@ -1458,7 +1470,7 @@ class XCore {
+         if (values.isnil())
+             return null;
+         int argument = result.arg(2).optint(0);
+-        if (argument < 0 || (argument > 0 && argument >= ((Executable) member).getParameterTypes().length))
++        if (argument < 0 || (argument > 0 && argument >= LenosArtBackend.parameters(member).length))
+             throw new LuaError("filter: no argument " + argument + " of " + member);
+         Filter filter = new Filter(member, argument);
+         for (int i = 1; i <= values.length(); i++)
+@@ -1498,7 +1510,7 @@ class XCore {
+         }
+
+         Filter(Member member, int argument) {
+-            Class<?>[] types = ((Executable) member).getParameterTypes();
++            Class<?>[] types = LenosArtBackend.parameters(member);
+             String method = member.getName();
+             String cls = member.getDeclaringClass().getName();
+             this.argument = argument;
+@@ -1958,6 +1970,16 @@ class XCore {
+     private void bind(LuaLocals globals, Context context, XHook hook, Map<String, String> settings) {
+         globals.rawset("log", new LuaLog(context.getPackageName(), context.getApplicationInfo().uid, hook.getId()));
+         globals.rawset("hook", new LuaHook(context, hook, settings, globals));
++        if (hook.isBuiltin() && backend instanceof LenosArtBackend
++                && ("Privacy.DisplayManagerGlobal.sInstance".equals(hook.getId())
++                || "Privacy.DisplayInfo.readFromParcel".equals(hook.getId()))) {
++            java.util.function.Predicate<Object> panel = ((LenosArtBackend) backend).panel;
++            if (panel != null) globals.rawset("lenosPanel", new OneArgFunction() {
++                @Override public LuaValue call(LuaValue value) {
++                    return LuaValue.valueOf(panel.test(value.checkuserdata()));
++                }
++            });
++        }
+     }
+
+     // Scripts can define functions, but no other globals; the libraries are shared by all hooks, but not their state of
 diff --git a/app/src/main/java/eu/faircode/xlua/XDatabase.java b/app/src/main/java/eu/faircode/xlua/XDatabase.java
 index 6c1336f8..73a32ae1 100644
 --- a/app/src/main/java/eu/faircode/xlua/XDatabase.java
@@ -526,6 +647,30 @@ index 6c1336f8..73a32ae1 100644
          File file = new File(dir, "xlua.db");
          if (!dir.isDirectory() && !dir.mkdirs())
              throw new IOException("Cannot create " + dir);
+diff --git a/app/src/main/java/eu/faircode/xlua/XParam.java b/app/src/main/java/eu/faircode/xlua/XParam.java
+index bb2dfb86..43dd1656 100644
+--- a/app/src/main/java/eu/faircode/xlua/XParam.java
++++ b/app/src/main/java/eu/faircode/xlua/XParam.java
+@@ -118,7 +118,9 @@ public class XParam {
+         this.context = context;
+         this.field = null;
+         this.param = param;
+-        this.returnType = (param.method instanceof Method ? ((Method) param.method).getReturnType() : null);
++        this.returnType = param.method instanceof LenosArtBackend.Target
++                ? ((LenosArtBackend.Target) param.method).result
++                : (param.method instanceof Method ? ((Method) param.method).getReturnType() : null);
+         this.settings = settings;
+     }
+
+@@ -153,7 +155,7 @@ public class XParam {
+         checkArgument(index);
+
+         // A copy, so only made when needed
+-        Class<?>[] paramTypes = ((Executable) this.param.method).getParameterTypes();
++        Class<?>[] paramTypes = LenosArtBackend.parameters(this.param.method);
+         this.param.args[index] = checkValue(paramTypes[index], value, "argument #" + index);
+     }
+
 diff --git a/app/src/main/java/eu/faircode/xlua/XProvider.java b/app/src/main/java/eu/faircode/xlua/XProvider.java
 index 6ebd6797..9a9155b9 100644
 --- a/app/src/main/java/eu/faircode/xlua/XProvider.java
@@ -711,10 +856,10 @@ index b39e722f..92c4911f 100644
      <string name="title_license" translatable="false">
 diff --git a/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
 new file mode 100644
-index 00000000..285d0a30
+index 00000000..59453f0a
 --- /dev/null
 +++ b/app/src/test/java/eu/faircode/xlua/LenosArtBackendTest.java
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,263 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package eu.faircode.xlua;
 +
@@ -914,6 +1059,58 @@ index 00000000..285d0a30
 +            XCore.startDelays = early;
 +            XCore.lateDelays = late;
 +        }
++    }
++
++    @Test public void exactBuiltinsCanUseOpaqueTokensButImportsCannot() throws Throwable {
++        String key = "Ljava/lang/String;->lenosTest(I)I";
++        List<Object> batch = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(
++                targets -> batch.addAll(List.of(targets)), java.util.Set.of(key), null);
++        String json = """
++                {"collection":"Privacy","group":"Test.Group","name":"Token","author":"lenOS",
++                 "className":"java.lang.String","methodName":"lenosTest","builtin":true,
++                 "parameterTypes":["int"],"returnType":"int","minSdk":0,
++                 "luaScript":"function before(h,p) p:setArgument(0,42) end function after(h,p) p:setResult(7) end"}
++                """;
++        XHook hook = XHook.fromJSON(json);
++        Class<?>[] params = {int.class};
++        assertNull(backend.target(XHook.fromJSON(json.replace("true", "false")), String.class, params, int.class));
++        assertNull(backend.target(hook, String.class, params, long.class));
++        assertNull(backend.target(hook, Object.class, params, int.class));
++        ApplicationInfo info = new ApplicationInfo();
++        info.uid = 10123;
++        ContextWrapper app = new ContextWrapper(null) {
++            @Override public String getPackageName() { return "lab.example"; }
++            @Override public ApplicationInfo getApplicationInfo() { return info; }
++            @Override public ClassLoader getClassLoader() { return getClass().getClassLoader(); }
++        };
++        new XCore(backend).installAll(app, new XCore.Assigned(List.of(hook), new HashMap<>(), 1));
++        backend.publish();
++        assertEquals(List.of(key), batch);
++        Object[] frame = {"test", null, null, null, null, 2};
++        backend.accept(0, frame);
++        assertEquals(42, frame[5]);
++        frame[1] = 4;
++        backend.accept(0, frame);
++        assertNull(frame[2]);
++        assertEquals(7, frame[1]);
++    }
++
++    @Test public void namedCallerSharesItsRegistrationWithLaterHook() throws Exception {
++        List<Executable> batch = new ArrayList<>();
++        LenosArtBackend backend = new LenosArtBackend(targets -> batch.addAll(List.of(targets)));
++        assertFalse(backend.deoptimize(getClass().getMethod("nativeIdentifier", long.class)));
++        assertTrue(backend.deoptimize(target()));
++        backend.hook(target(), new XBackend.Callback() {
++            @Override void after(XCall call) { call.setResult(12L); }
++        });
++        backend.publish();
++        assertEquals(List.of(target()), batch);
++        Object[] frame = {null, null, null, null, null, 1L};
++        backend.accept(0, frame);
++        frame[1] = 1L;
++        backend.accept(0, frame);
++        assertEquals(12L, frame[1]);
 +    }
 +
 +    @Test public void onlyOrdinaryAppUidsAreEligible() {
